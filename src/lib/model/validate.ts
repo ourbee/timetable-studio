@@ -44,11 +44,14 @@ export function validateDatasets(
   const paperNames = new Set<string>();
   data.papers.forEach((p, i) => {
     const row = i + 2;
-    if (!p.name) err("Papers", row, "Paper name is blank.");
+    if (!p.subject && !p.department)
+      err("Papers", row, `"Subject or Paper Name" is blank.`);
+    if (!p.component)
+      err("Papers", row, `Paper "${p.name}": Course Type is blank (Major, Minor, IDC, AEC, CVAC…).`);
     if (paperNames.has(normName(p.name)))
-      err("Papers", row, `Two papers share the name "${p.name}". Every paper needs a unique name.`);
+      err("Papers", row, `Two rows both come out as "${p.name}" — same Subject, Course Type and Semester. Merge them into one row.`);
     paperNames.add(normName(p.name));
-    if (!p.department) err("Papers", row, `Paper "${p.name}" has no Department.`);
+    if (!p.department) err("Papers", row, `Paper "${p.name}" has no "Department offered by".`);
     if (!Number.isInteger(p.semester) || p.semester < 1 || p.semester > MAX_SEMESTER)
       err("Papers", row, `Paper "${p.name}": Semester must be 1–${MAX_SEMESTER}.`);
     if (!Number.isInteger(p.sessionsPerWeek) || p.sessionsPerWeek < 1 || p.sessionsPerWeek > 20)
@@ -152,7 +155,7 @@ function crossChecks(data: Datasets, issues: ValidationIssue[]) {
     });
   });
   missing.forEach((m) =>
-    warn("Combinations", `No paper found for ${m}. Add it to the Papers sheet (Subject + Component + Semester must match).`)
+    warn("Combinations", `No paper found for ${m}. Add it to the Papers sheet ("Subject or Paper Name" + Course Type + Semester must match).`)
   );
 
   // 2. Every paper's department should have at least one teacher

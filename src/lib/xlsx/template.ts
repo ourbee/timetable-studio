@@ -3,7 +3,7 @@
 // bundle only loads when the user actually clicks Download).
 
 import ExcelJS from "exceljs";
-import { Datasets } from "@/lib/model/types";
+import { Datasets, paperDisplayName } from "@/lib/model/types";
 import { SHEETS } from "./sheets";
 
 const HEADER_FILL: ExcelJS.Fill = {
@@ -70,10 +70,14 @@ export async function buildTemplateWorkbook(demo: Datasets | null): Promise<Blob
       c.semester, c.major, c.component, c.compulsory ? "Yes" : "No", c.options.join(", "),
     ]) : []);
   addDataSheet(wb, SHEETS.papers.name, SHEETS.papers.headers,
-    d ? d.papers.map((p) => [
-      p.name, p.department, p.subject === p.department ? "" : p.subject,
-      p.semester, p.component, p.sessionsPerWeek, p.periodsPerSession, p.roomType,
-    ]) : []);
+    d ? d.papers.map((p) => {
+      const auto = paperDisplayName(p.subject || p.department, p.component, p.semester);
+      const title = p.title ?? (p.name && p.name !== auto ? p.name : "");
+      return [
+        p.subject || p.department, p.component, p.department, p.semester,
+        p.sessionsPerWeek, p.periodsPerSession, p.roomType, title,
+      ];
+    }) : []);
   addDataSheet(wb, SHEETS.teachers.name, SHEETS.teachers.headers,
     d ? d.teachers.map((t) => [
       t.initials, t.name, t.department, t.rank, t.casMinPerWeek, t.maxPerWeek, t.offDay,

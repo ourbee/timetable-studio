@@ -16,15 +16,26 @@ export const SHEETS = {
   papers: {
     name: "Papers",
     headers: [
-      "Paper", "Department", "Subject", "Semester", "Component",
-      "Sessions per week", "Periods per session", "Room type",
+      "Subject or Paper Name", "Course Type", "Department offered by", "Semester",
+      "Sessions per week", "Periods per session", "Room type", "Paper title (optional)",
     ],
+    // Older workbooks used these headers — they still import fine.
+    aliases: {
+      "Subject": "Subject or Paper Name",
+      "Component": "Course Type",
+      "Department": "Department offered by",
+      "Paper": "Paper title (optional)",
+    } as Record<string, string>,
+    optional: ["Periods per session", "Room type", "Paper title (optional)"],
     help: [
-      "One row per actual paper taught. Paper names must be unique.",
-      "Subject: leave blank if it is the same as the Department.",
-      "Component: the BASE word — Major, Minor, IDC, AEC, CVAC (no numbers; a 'Minor' paper serves both Minor 1 and Minor 2).",
-      "Periods per session: 1 normally, 2 for a double period / practical.",
-      "Room type: leave blank for any lecture room; use Lab/Seminar to require that room type.",
+      "One row per paper/course taught. Example: Hindi | AEC | Hindi | 2 | 2.",
+      "Subject or Paper Name: must match the option text used on the Combinations sheet (e.g. 'Alternative English').",
+      "Course Type: the BASE word — Major, Minor, IDC, AEC, CVAC (no numbers; a 'Minor' paper serves both Minor 1 and Minor 2).",
+      "Department offered by: the department that teaches it (e.g. Alternative English → English).",
+      "Sessions per week: how many separate classes of it the week must contain.",
+      "Periods per session (optional): 1 normally, 2 for a double period / practical.",
+      "Room type (optional): leave blank for any lecture room; use Lab/Seminar to require that room type.",
+      "Paper title (optional): a custom display name for the timetable. Left blank, it becomes e.g. 'Hindi — AEC (Sem 2)'.",
     ],
   },
   teachers: {
@@ -62,4 +73,14 @@ export type SheetId = keyof typeof SHEETS;
 /** Loose header matching: 'Sessions per week', 'sessions_per_week' etc. all match. */
 export function normHeader(h: string): string {
   return h.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/** Legacy-header → current-header map for a sheet (empty for most sheets). */
+export function sheetAliases(id: SheetId): Record<string, string> {
+  return (SHEETS[id] as { aliases?: Record<string, string> }).aliases ?? {};
+}
+
+/** Headers that may be missing from an uploaded sheet without complaint. */
+export function sheetOptional(id: SheetId): readonly string[] {
+  return (SHEETS[id] as { optional?: readonly string[] }).optional ?? [];
 }

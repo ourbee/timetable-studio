@@ -5,8 +5,9 @@
 import ExcelJS from "exceljs";
 import {
   CombinationRow, Datasets, EnrolmentRow, PaperRow, RoomRow, TeacherRow,
+  paperDisplayName,
 } from "@/lib/model/types";
-import { SHEETS, SheetId, normHeader } from "./sheets";
+import { SHEETS, SheetId, normHeader, sheetAliases, sheetOptional } from "./sheets";
 
 export type ParseResult = {
   data: Datasets;
@@ -39,12 +40,22 @@ function readSheet(
     return [];
   }
 
-  // Map columns by header text on row 1
+  // Map columns by header text on row 1. Legacy header names (see
+  // sheetAliases) are folded onto their current equivalents, so workbooks
+  // downloaded before a layout change still import.
+  const aliases: Record<string, string> = {};
+  Object.entries(sheetAliases(id)).forEach(([from, to]) => {
+    aliases[normHeader(from)] = normHeader(to);
+  });
   const colFor: Record<string, number> = {};
   ws.getRow(1).eachCell((cell, colNumber) => {
-    colFor[normHeader(cellText(cell))] = colNumber;
+    const key = normHeader(cellText(cell));
+    colFor[aliases[key] ?? key] = colNumber;
   });
-  const missing = def.headers.filter((h) => !(normHeader(h) in colFor));
+  const optional = new Set(sheetOptional(id).map(normHeader));
+  const missing = def.headers.filter(
+    (h) => !(normHeader(h) in colFor) && !optional.has(normHeader(h))
+  );
   if (missing.length > 0) {
     problems.push(
       `Sheet "${def.name}" is missing column(s): ${missing.join(", ")}. ` +
@@ -59,7 +70,8 @@ function readSheet(
     const raw: RawRow = {};
     let empty = true;
     def.headers.forEach((h) => {
-      const v = cellText(row.getCell(colFor[normHeader(h)]));
+      const col = colFor[normHeader(h)];
+      const v = col ? cellText(row.getCell(col)) : "";
       raw[normHeader(h)] = v;
       if (v !== "") empty = false;
     });
@@ -85,13 +97,19 @@ export async function parseWorkbook(buffer: ArrayBuffer): Promise<ParseResult> {
   }));
 
   const papers: PaperRow[] = readSheet(wb, "papers", problems).map((r) => {
-    const department = r[normHeader("Department")];
+    const department = r[normHeader("Department offered by")];
+    // Legacy sheets left Subject blank when it equalled the Department.
+    const subject = r[normHeader("Subject or Paper Name")] || department;
+    const component = r[normHeader("Course Type")];
+    const semester = toInt(r[normHeader("Semester")]);
+    const title = r[normHeader("Paper title (optional)")];
     return {
-      name: r[normHeader("Paper")],
+      name: title || paperDisplayName(subject, component, semester),
+      title,
       department,
-      subject: r[normHeader("Subject")] || department,
-      semester: toInt(r[normHeader("Semester")]),
-      component: r[normHeader("Component")],
+      subject,
+      semester,
+      component,
       sessionsPerWeek: toInt(r[normHeader("Sessions per week")]),
       periodsPerSession: toInt(r[normHeader("Periods per session")] || "1"),
       roomType: r[normHeader("Room type")],

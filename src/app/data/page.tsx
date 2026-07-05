@@ -28,14 +28,14 @@ const COLUMNS: Record<DatasetKey, Col[]> = {
     { key: "options", label: "Options (comma-separated if a choice)", kind: "csv" },
   ],
   papers: [
-    { key: "name", label: "Paper", kind: "text" },
-    { key: "department", label: "Department", kind: "text" },
-    { key: "subject", label: "Subject", kind: "text" },
+    { key: "subject", label: "Subject or Paper Name", kind: "text" },
+    { key: "component", label: "Course Type", kind: "text", width: "w-24" },
+    { key: "department", label: "Department offered by", kind: "text" },
     { key: "semester", label: "Sem", kind: "int", width: "w-16" },
-    { key: "component", label: "Component", kind: "text", width: "w-24" },
     { key: "sessionsPerWeek", label: "Sessions/wk", kind: "int", width: "w-20" },
     { key: "periodsPerSession", label: "Periods/session", kind: "int", width: "w-20" },
     { key: "roomType", label: "Room type", kind: "text", width: "w-24" },
+    { key: "title", label: "Paper title (optional)", kind: "text" },
   ],
   teachers: [
     { key: "initials", label: "Initials", kind: "text", width: "w-20" },
@@ -144,15 +144,34 @@ export default function DataPage() {
     setMessage("Checking…");
     try {
       const { validateDatasets } = await import("@/lib/model/validate");
+      const { paperDisplayName } = await import("@/lib/model/types");
       const grid = await loadData<TimeGrid>("time_grid");
-      const found = validateDatasets(tables as unknown as Datasets, grid);
+      // The display name is derived, never edited directly: the custom title
+      // if given, otherwise "Subject — Course Type (Sem N)".
+      const withNames = {
+        ...tables,
+        papers: tables.papers.map((p) => {
+          const subject = String(p.subject ?? "").trim() || String(p.department ?? "").trim();
+          const title = String(p.title ?? "").trim();
+          return {
+            ...p,
+            subject,
+            name:
+              title ||
+              paperDisplayName(subject, String(p.component ?? ""), Number(p.semester)),
+          };
+        }),
+      };
+      setTables(withNames);
+      const tablesToSave = withNames;
+      const found = validateDatasets(tablesToSave as unknown as Datasets, grid);
       setIssues(found);
       if (found.some((i) => i.severity === "error")) {
         setMessage("Fix the red problems below, then save again.");
         return;
       }
       for (const key of DATASET_KEYS) {
-        const r = await saveData(`dataset:${key}`, tables[key]);
+        const r = await saveData(`dataset:${key}`, tablesToSave[key]);
         if (!r.ok) {
           setMessage(`Could not save ${LABELS[key]}: ${r.error}`);
           return;

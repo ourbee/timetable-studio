@@ -62,15 +62,25 @@ export type CombinationRow = {
 };
 
 export type PaperRow = {
-  name: string;
-  department: string;
-  subject: string; // defaults to department when blank in the sheet
+  name: string; // display name: the custom title, or paperDisplayName(...)
+  title?: string; // custom display title ("" = auto-generated)
+  department: string; // the department that teaches the paper
+  subject: string; // must match the option text used in Combinations
   semester: number;
-  component: string; // base component this paper serves: Major/Minor/IDC/AEC/CVAC…
+  component: string; // base course type this paper serves: Major/Minor/IDC/AEC/CVAC…
   sessionsPerWeek: number;
   periodsPerSession: number; // 2 = double period / practical
   roomType: string; // "" = any lecture room
 };
+
+// The auto-generated display name of a paper without a custom title.
+export function paperDisplayName(
+  subject: string,
+  component: string,
+  semester: number
+): string {
+  return `${subject} — ${component} (Sem ${semester})`;
+}
 
 export type TeacherRow = {
   initials: string;
