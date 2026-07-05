@@ -10,6 +10,7 @@ export const ALLOWED_KEYS = [
   "dataset:teachers",
   "dataset:enrolment",
   "dataset:rooms",
+  "timetable:draft",
   "test_note",
 ] as const;
 

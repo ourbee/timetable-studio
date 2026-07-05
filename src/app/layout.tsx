@@ -32,7 +32,12 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-slate-50 text-slate-900">
         <nav className="border-b border-slate-200 bg-white">
           <div className="mx-auto flex max-w-4xl items-center gap-6 px-6 py-3 text-sm">
-            <Link href="/" className="font-bold tracking-tight text-slate-900">
+            <Link href="/" className="flex items-center gap-2 font-bold tracking-tight text-slate-900">
+              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="1" y="1" width="22" height="22" rx="5" fill="#4f46e5" />
+                <path d="M1 8.5h22M8.6 8.5V23M15.8 8.5V23" stroke="#fff" strokeWidth="1.6" />
+                <rect x="10.2" y="11" width="4" height="4" rx="1" fill="#f59e0b" />
+              </svg>
               Timetable Studio
             </Link>
             <Link href="/" className="text-slate-600 hover:text-indigo-600">
@@ -49,6 +54,9 @@ export default function RootLayout({
             </Link>
             <Link href="/feasibility" className="text-slate-600 hover:text-indigo-600">
               Feasibility
+            </Link>
+            <Link href="/generate" className="text-slate-600 hover:text-indigo-600">
+              Generate
             </Link>
           </div>
         </nav>
