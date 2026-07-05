@@ -1,6 +1,6 @@
-// Builds the downloadable .xlsx template — blank or prefilled with the RBGC
-// example. Runs in the browser (imported dynamically so the exceljs bundle
-// only loads when the user actually clicks Download).
+// Builds the downloadable .xlsx template — blank or prefilled with the
+// built-in sample. Runs in the browser (imported dynamically so the exceljs
+// bundle only loads when the user actually clicks Download).
 
 import ExcelJS from "exceljs";
 import { Datasets } from "@/lib/model/types";
@@ -47,7 +47,7 @@ export async function buildTemplateWorkbook(demo: Datasets | null): Promise<Blob
     "Fill the five sheets below, then upload this file on the Import page.",
     "The app checks everything and explains any problem in plain language before saving.",
     demo
-      ? "This copy is PREFILLED with the Rani Birla Girls' College example — study it, then replace with your own data."
+      ? "This copy is PREFILLED with a complete sample college — study it, then replace with your own data."
       : "This is a BLANK template. Download the example copy too if you want a filled-in reference.",
     "",
   ];

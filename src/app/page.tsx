@@ -183,7 +183,7 @@ export default function Home() {
             value={note}
             onChange={(e) => setNote(e.target.value)}
             rows={3}
-            placeholder="e.g. Hello from Rani Birla Girls' College!"
+            placeholder="e.g. Hello from my college!"
             className="mt-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
           <button

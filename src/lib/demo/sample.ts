@@ -1,7 +1,7 @@
-// Example data seeded from Rani Birla Girls' College, Semester I (2026 sample).
-// This is DEMO data only — every institution uploads its own. Papers are
-// derived programmatically from the combination structure so the example
-// always stays internally consistent.
+// Built-in sample data: a fictional college following the NEP four-year
+// structure (Semester I). This is DEMO data only — every institution uploads
+// its own. Papers are derived programmatically from the combination structure
+// so the example always stays internally consistent.
 
 import {
   CombinationRow,
@@ -14,7 +14,7 @@ import {
   normName,
 } from "@/lib/model/types";
 
-/* ---------- Combinations (from the RBGC structure sheet) ---------- */
+/* ---------- Combinations (sample NEP structure) ---------- */
 
 type MajorDef = { maj: string; m1: string[]; m2: string[]; idc: string[] };
 
@@ -110,7 +110,7 @@ const RANK_LOADS: Record<string, [number, number]> = {
 
 const DEMO_TEACHERS: [string, string, string, string][] = [
   // [department, initials, name, rank]
-  ["English", "RB", "Ritwik Balo", "Assistant Professor"],
+  ["English", "RB", "Rima Bhattacharya", "Assistant Professor"],
   ["English", "SM", "Sharmila Mukherjee", "Associate Professor"],
   ["English", "AD", "Anindita Das", "Assistant Professor"],
   ["English", "PC", "Priya Chatterjee", "Assistant Professor"],
@@ -199,7 +199,7 @@ function demoRooms(): RoomRow[] {
 
 /* ---------- The full demo bundle ---------- */
 
-export function rbgcDemoDatasets(): Datasets {
+export function sampleDatasets(): Datasets {
   const combinations = demoCombinations();
   return {
     combinations,

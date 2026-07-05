@@ -56,11 +56,11 @@ export default function ImportPage() {
     setBusy(kind);
     try {
       const { buildTemplateWorkbook } = await import("@/lib/xlsx/template");
-      const { rbgcDemoDatasets } = await import("@/lib/demo/rbgc");
-      const blob = await buildTemplateWorkbook(kind === "example" ? rbgcDemoDatasets() : null);
+      const { sampleDatasets } = await import("@/lib/demo/sample");
+      const blob = await buildTemplateWorkbook(kind === "example" ? sampleDatasets() : null);
       downloadBlob(
         blob,
-        kind === "example" ? "timetable-studio-EXAMPLE-rbgc.xlsx" : "timetable-studio-template.xlsx"
+        kind === "example" ? "timetable-studio-SAMPLE.xlsx" : "timetable-studio-template.xlsx"
       );
     } finally {
       setBusy("");
@@ -98,8 +98,8 @@ export default function ImportPage() {
     setBusy("example-load");
     setSheetProblems([]);
     try {
-      const { rbgcDemoDatasets } = await import("@/lib/demo/rbgc");
-      await validateAndStage(rbgcDemoDatasets(), "RBGC example data");
+      const { sampleDatasets } = await import("@/lib/demo/sample");
+      await validateAndStage(sampleDatasets(), "the built-in sample data");
     } finally {
       setBusy("");
     }
@@ -169,7 +169,7 @@ export default function ImportPage() {
             disabled={busy !== ""}
             className="rounded-lg border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-800 hover:bg-indigo-100 disabled:opacity-40"
           >
-            {busy === "example" ? "Preparing…" : "Download filled example (RBGC)"}
+            {busy === "example" ? "Preparing…" : "Download filled sample"}
           </button>
         </div>
       </section>
@@ -193,7 +193,7 @@ export default function ImportPage() {
             disabled={busy !== ""}
             className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
           >
-            {busy === "example-load" ? "Loading…" : "Try with the RBGC example data"}
+            {busy === "example-load" ? "Loading…" : "Try with the sample data"}
           </button>
         </div>
         {busy === "parse" && <p className="mt-3 text-sm text-slate-500">Reading workbook…</p>}

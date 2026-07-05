@@ -5,8 +5,7 @@ India's NEP four-year undergraduate (FYUGP) structure — Major + Minors + IDC +
 CVAC + AEC bundles — then lets you hand-edit the result with live clash
 warnings.
 
-Created by **Ritwik Balo** (Rani Birla Girls' College, Kolkata).
-Licensed under the [MIT License](LICENSE).
+Created by **Ritwik Balo**. Licensed under the [MIT License](LICENSE).
 
 ## What makes it different
 
@@ -21,7 +20,7 @@ Licensed under the [MIT License](LICENSE).
   you adjust it.
 - **Nothing hard-coded.** Rooms, time grid, departments, combinations, papers,
   teachers, ranks — all entered by the user (spreadsheet upload or forms).
-  Example data from RBGC is included purely as an editable demo.
+  A complete sample college is included purely as an editable demo.
 
 ## Tech stack
 
