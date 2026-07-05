@@ -47,6 +47,9 @@ export default function RootLayout({
             <Link href="/data" className="text-slate-600 hover:text-indigo-600">
               View &amp; Edit
             </Link>
+            <Link href="/feasibility" className="text-slate-600 hover:text-indigo-600">
+              Feasibility
+            </Link>
           </div>
         </nav>
         <div className="flex-1">{children}</div>
