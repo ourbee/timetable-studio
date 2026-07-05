@@ -17,8 +17,15 @@ import {
 import type { PlanResult } from "@/lib/solver/plan";
 import type { TimetableDraft } from "@/lib/solver/types";
 import { loadData, saveData } from "@/lib/client/api";
+import TimetableGrid, {
+  Orientation,
+  OrientationToggle,
+} from "@/components/TimetableGrid";
 
 type ViewKind = "cohort" | "department" | "room";
+
+// sentinel for the "show everything at once" master view
+const ALL = "All — entire master table";
 
 export default function GeneratePage() {
   const [plan, setPlan] = useState<PlanResult | null>(null);
@@ -29,6 +36,7 @@ export default function GeneratePage() {
   const [empty, setEmpty] = useState(false);
   const [viewKind, setViewKind] = useState<ViewKind>("cohort");
   const [entity, setEntity] = useState("");
+  const [orientation, setOrientation] = useState<Orientation>("days-across");
 
   useEffect(() => {
     void (async () => {
@@ -101,7 +109,8 @@ export default function GeneratePage() {
   }, [draft, viewKind]);
 
   // derive the shown entity instead of syncing state (falls back to first)
-  const shownEntity = entities.includes(entity) ? entity : (entities[0] ?? "");
+  const shownEntity =
+    entity === ALL ? ALL : entities.includes(entity) ? entity : (entities[0] ?? "");
 
   const cells = useMemo(() => {
     if (!draft || !grid || !shownEntity) return new Map<string, string[]>();
@@ -112,7 +121,10 @@ export default function GeneratePage() {
       if (!s) return;
       let match = false;
       let text = "";
-      if (viewKind === "room") {
+      if (shownEntity === ALL) {
+        match = true;
+        text = `${s.label} · ${s.department} · ${p.room}`;
+      } else if (viewKind === "room") {
         match = p.room === shownEntity;
         text = `${s.label} · ${s.department}`;
       } else if (viewKind === "department") {
@@ -134,9 +146,6 @@ export default function GeneratePage() {
     });
     return out;
   }, [draft, grid, shownEntity, viewKind]);
-
-  const enabledDays = grid?.days.filter((d) => d.enabled) ?? [];
-  const maxPeriods = Math.max(0, ...enabledDays.map((d) => d.periods));
 
   /* ---------- render ---------- */
 
@@ -256,67 +265,32 @@ export default function GeneratePage() {
                 onChange={(e) => setEntity(e.target.value)}
                 className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
               >
+                <option value={ALL}>{ALL}</option>
                 {entities.map((e) => (
                   <option key={e}>{e}</option>
                 ))}
               </select>
+              <OrientationToggle value={orientation} onChange={setOrientation} />
             </div>
 
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full border-collapse text-xs">
-                <thead>
-                  <tr>
-                    <th className="border border-slate-200 bg-slate-50 px-2 py-1.5 text-left text-slate-500">
-                      Period
-                    </th>
-                    {enabledDays.map((d) => (
-                      <th
-                        key={d.name}
-                        className="border border-slate-200 bg-slate-50 px-2 py-1.5 text-slate-700"
-                      >
-                        {d.name}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {Array.from({ length: maxPeriods }, (_, i) => i + 1).map((period) => (
-                    <tr key={period}>
-                      <td className="border border-slate-200 bg-slate-50 px-2 py-1.5 font-semibold text-slate-500">
-                        P{period}
-                      </td>
-                      {enabledDays.map((d) => {
-                        const isBreak = d.breakPeriods.includes(period);
-                        const beyond = period > d.periods;
-                        const items = cells.get(`${d.name}|${period}`) ?? [];
-                        return (
-                          <td
-                            key={d.name}
-                            className={`border border-slate-200 px-2 py-1.5 align-top ${
-                              beyond ? "bg-slate-100" : isBreak ? "bg-amber-50" : ""
-                            }`}
-                          >
-                            {isBreak
-                              ? "Break"
-                              : items.map((t, j) => (
-                                  <div
-                                    key={j}
-                                    className="mb-1 rounded bg-indigo-50 px-1.5 py-1 text-indigo-900"
-                                  >
-                                    {t}
-                                  </div>
-                                ))}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="mt-4">
+              {grid && (
+                <TimetableGrid
+                  grid={grid}
+                  orientation={orientation}
+                  items={cells}
+                  renderItem={(t) => (
+                    <span className="mb-1 block rounded bg-indigo-50 px-1.5 py-1 text-indigo-900">
+                      {t}
+                    </span>
+                  )}
+                />
+              )}
             </div>
             <p className="mt-2 text-xs text-slate-400">
               Cohort view can show two classes side by side when they are alternative
-              options (different students of the same cohort).
+              options (different students of the same cohort). Pick “{ALL}” in the
+              dropdown to see every class of every department, cohort and room at once.
             </p>
           </section>
         </>

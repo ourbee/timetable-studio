@@ -63,9 +63,30 @@ export type SolveResult = {
 
 export type TimetableDraft = {
   generatedAt: string;
+  editedAt?: string; // set whenever the editor saves changes
   sections: Section[];
   placements: Placement[];
   unplaced: Unplaced[];
   softScore: number;
   planWarnings: string[];
+  locks?: string[]; // "sectionId#session" entries pinned in the editor
+};
+
+// A named snapshot of the timetable, saved from the editor. Sections are
+// stored inside the snapshot so old versions stay readable even after the
+// underlying data (and hence section ids) change.
+export type TimetableVersion = {
+  id: string;
+  name: string;
+  savedAt: string;
+  sections: Section[];
+  placements: Placement[];
+  locks: string[];
+};
+
+// Department → teacher assignments, keyed by "sectionId#session".
+// The value is the teacher's initials (comma-separated when shared).
+export type AssignmentsDoc = {
+  maxConsecutive: number; // warn when a teacher exceeds this many classes in a row
+  teachers: Record<string, string>;
 };

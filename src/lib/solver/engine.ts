@@ -52,7 +52,7 @@ class State {
     });
   }
 
-  private spanPeriods(section: Section, slot: Slot): number[] | null {
+  spanPeriods(section: Section, slot: Slot): number[] | null {
     const periods = this.periodsByDay.get(slot.day)!;
     const span: number[] = [];
     for (let k = 0; k < section.periodsPerSession; k++) {
@@ -73,6 +73,11 @@ class State {
 
     for (const p of span) {
       const here = this.slotSections.get(`${slot.day}|${p}`) ?? [];
+      // the same students attend every session of a section, so two sessions
+      // of one section must never overlap — even when the one-session-per-day
+      // rule is relaxed (this also keeps remove()'s bookkeeping exact)
+      if (here.includes(section.id))
+        return { reason: "another session of this class is already at that time" };
       for (const other of here) {
         if (this.clash.get(section.id)?.has(other))
           return { reason: "students are already in another class of their bundle" };
@@ -124,7 +129,12 @@ class State {
     span.forEach((p) => {
       this.roomBusy.delete(`${pl.day}|${p}|${pl.room}`);
       const key = `${pl.day}|${p}`;
-      this.slotSections.set(key, (this.slotSections.get(key) ?? []).filter((id) => id !== pl.sectionId));
+      // remove exactly ONE occurrence — a blanket filter would silently drop
+      // other entries of the same section and corrupt the occupancy books
+      const list = this.slotSections.get(key) ?? [];
+      const idx = list.indexOf(pl.sectionId);
+      if (idx >= 0) list.splice(idx, 1);
+      this.slotSections.set(key, list);
       const dk = `${section.department.toLowerCase()}|${pl.day}|${p}`;
       this.deptCount.set(dk, (this.deptCount.get(dk) ?? 1) - 1);
     });
@@ -209,11 +219,164 @@ export function verify(input: SolveInput, placements: Placement[]): string[] {
     const fit = state.tryFit(section, { day: pl.day, period: pl.period });
     if ("reason" in fit) {
       violations.push(`${section.label} @ ${pl.day} P${pl.period}: ${fit.reason}.`);
-    } else {
-      state.place(section, pl.session, { day: pl.day, period: pl.period }, pl.room);
+      return;
     }
+    // tryFit proves SOME room works; now hold the placement to ITS room
+    const span = state.spanPeriods(section, { day: pl.day, period: pl.period })!;
+    const at = `${pl.day} P${pl.period}`;
+    const roomRow = input.rooms.find((r) => r.room === pl.room);
+    if (!roomRow) {
+      violations.push(`${section.label} @ ${at}: room “${pl.room}” no longer exists.`);
+    } else if (
+      section.roomType &&
+      roomRow.type.toLowerCase() !== section.roomType.toLowerCase()
+    ) {
+      violations.push(
+        `${section.label} @ ${at}: needs a ${section.roomType} but is in “${pl.room}” (${roomRow.type}).`
+      );
+    } else if ((section.size ?? 0) > roomRow.capacity) {
+      violations.push(
+        `${section.label} @ ${at}: ${section.size} students in “${pl.room}” which seats ${roomRow.capacity}.`
+      );
+    } else {
+      const busyAt = span.find((p) => state.roomBusy.has(`${pl.day}|${p}|${pl.room}`));
+      if (busyAt !== undefined) {
+        const otherId = state.roomBusy.get(`${pl.day}|${busyAt}|${pl.room}`)!;
+        const other = state.sectionById.get(otherId);
+        violations.push(
+          `${section.label} @ ${at}: room “${pl.room}” is already taken by ${other?.label ?? otherId}.`
+        );
+      }
+    }
+    state.place(section, pl.session, { day: pl.day, period: pl.period }, pl.room);
   });
   return violations;
+}
+
+/* ---------- editor helpers (Stage 6) ---------- */
+
+// Fill a state with existing placements, skipping the session being moved
+// (and silently skipping anything that no longer fits the grid at all).
+function occupy(
+  state: State,
+  placements: Placement[],
+  skip?: { sectionId: string; session: number }
+) {
+  for (const pl of placements) {
+    if (skip && pl.sectionId === skip.sectionId && pl.session === skip.session) continue;
+    const s = state.sectionById.get(pl.sectionId);
+    if (!s) continue;
+    if (!state.spanPeriods(s, { day: pl.day, period: pl.period })) continue;
+    state.place(s, pl.session, { day: pl.day, period: pl.period }, pl.room);
+  }
+}
+
+export type MoveCheck = { ok: true; room: string } | { ok: false; reason: string };
+
+/**
+ * Can this session live at (day, period), given every other placement?
+ * On success returns the room it would use; on failure, a plain-language
+ * explanation naming the classes or limits in the way.
+ */
+export function tryMove(
+  input: SolveInput,
+  placements: Placement[],
+  moving: { sectionId: string; session: number },
+  target: Slot
+): MoveCheck {
+  const clash = buildClashSets(input.sections);
+  const state = new State(input, clash);
+  occupy(state, placements, moving);
+
+  const section = state.sectionById.get(moving.sectionId);
+  if (!section) return { ok: false, reason: "this class no longer exists in the current plan" };
+
+  const fit = state.tryFit(section, target);
+  if ("room" in fit) return { ok: true, room: fit.room };
+
+  // turn the solver's terse reason into a specific, named explanation
+  const span = state.spanPeriods(section, target);
+  const at = `${target.day} P${target.period}`;
+
+  if (!span) {
+    return {
+      ok: false,
+      reason:
+        section.periodsPerSession > 1
+          ? `a ${section.periodsPerSession}-period class starting at ${at} would run past the end of the day or into a break`
+          : `${at} is not a teaching period on ${target.day}`,
+    };
+  }
+
+  if (fit.reason === "another session of this class is already at that time") {
+    return {
+      ok: false,
+      reason: `another weekly class of “${section.label}” is already at ${at} — the same students attend both`,
+    };
+  }
+
+  if (fit.reason === "this class already meets that day") {
+    return {
+      ok: false,
+      reason: `this class already meets on ${target.day}, and the one-session-per-day rule is switched on (Settings)`,
+    };
+  }
+
+  if (fit.reason === "students are already in another class of their bundle") {
+    const blockers = new Set<string>();
+    for (const p of span) {
+      for (const otherId of state.slotSections.get(`${target.day}|${p}`) ?? []) {
+        if (clash.get(section.id)?.has(otherId)) {
+          blockers.add(state.sectionById.get(otherId)?.label ?? otherId);
+        }
+      }
+    }
+    return {
+      ok: false,
+      reason: `the same students are already in “${[...blockers].join("”, “")}” at ${at}`,
+    };
+  }
+
+  if (fit.reason === "the department has no free teacher in that slot") {
+    const dept = section.department.toLowerCase();
+    const avail = input.deptAvailability[dept]?.[target.day];
+    return {
+      ok: false,
+      reason: `every ${section.department} teacher is already teaching at ${at} (only ${avail} present on ${target.day}s after off-days)`,
+    };
+  }
+
+  // remaining case: no suitable room
+  return {
+    ok: false,
+    reason: `no free ${section.roomType ? section.roomType.toLowerCase() + " " : ""}room with ${
+      section.size ?? "enough"
+    } seats at ${at}`,
+  };
+}
+
+/** Rooms this placed session could switch to, right where it is. */
+export function roomChoicesAt(
+  input: SolveInput,
+  placements: Placement[],
+  moving: Placement
+): string[] {
+  const clash = buildClashSets(input.sections);
+  const state = new State(input, clash);
+  occupy(state, placements, moving);
+  const section = state.sectionById.get(moving.sectionId);
+  if (!section) return [];
+  const span = state.spanPeriods(section, { day: moving.day, period: moving.period });
+  if (!span) return [];
+  const need = section.size ?? 0;
+  return input.rooms
+    .filter((r) =>
+      section.roomType ? r.type.toLowerCase() === section.roomType.toLowerCase() : true
+    )
+    .filter((r) => r.capacity >= need)
+    .filter((r) => span.every((p) => !state.roomBusy.has(`${moving.day}|${p}|${r.room}`)))
+    .map((r) => r.room)
+    .sort();
 }
 
 /* ---------- the solve loop ---------- */

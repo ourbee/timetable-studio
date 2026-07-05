@@ -163,8 +163,29 @@ export function buildPlan(
     });
   });
 
-  /* --- department availability per day (teachers minus off-days) --- */
-  const deptAvailability: Record<string, Record<string, number>> = {};
+  /* --- solver environment (days, rooms, department availability) --- */
+  const input = buildEnvironment(sections, data, grid, general);
+
+  const deptsInUse = new Set(sections.map((s) => normName(s.department)));
+  deptsInUse.forEach((dept) => {
+    if (data.teachers.some((t) => normName(t.department) === dept)) return;
+    warnings.push(
+      `Department "${sections.find((s) => normName(s.department) === dept)!.department}" has no teachers — its concurrency is not limited in this draft.`
+    );
+  });
+
+  return { sections, input, warnings, semestersPlanned };
+}
+
+// The non-section half of a SolveInput. The editor calls this directly with
+// the sections stored inside a saved draft, so live clash checks use exactly
+// the same rules as the solver did.
+export function buildEnvironment(
+  sections: Section[],
+  data: Datasets,
+  grid: TimeGrid,
+  general: GeneralSettings
+): SolveInput {
   const days = grid.days
     .filter((d) => d.enabled)
     .map((d) => ({
@@ -174,6 +195,7 @@ export function buildPlan(
       ),
     }));
 
+  const deptAvailability: Record<string, Record<string, number>> = {};
   const deptsInUse = new Set(sections.map((s) => normName(s.department)));
   deptsInUse.forEach((dept) => {
     const teachers = data.teachers.filter((t) => normName(t.department) === dept);
@@ -185,24 +207,14 @@ export function buildPlan(
           : teachers.filter((t) => normName(t.offDay) !== normName(day)).length;
     });
     deptAvailability[dept] = perDay;
-    if (teachers.length === 0) {
-      warnings.push(
-        `Department "${sections.find((s) => normName(s.department) === dept)!.department}" has no teachers — its concurrency is not limited in this draft.`
-      );
-    }
   });
 
   return {
     sections,
-    input: {
-      sections,
-      rooms: data.rooms,
-      days,
-      deptAvailability,
-      onePaperSessionPerDay: general.onePaperSessionPerDay,
-    },
-    warnings,
-    semestersPlanned,
+    rooms: data.rooms,
+    days,
+    deptAvailability,
+    onePaperSessionPerDay: general.onePaperSessionPerDay,
   };
 }
 

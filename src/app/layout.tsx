@@ -58,6 +58,12 @@ export default function RootLayout({
             <Link href="/generate" className="text-slate-600 hover:text-indigo-600">
               Generate
             </Link>
+            <Link href="/editor" className="text-slate-600 hover:text-indigo-600">
+              Editor
+            </Link>
+            <Link href="/assign" className="text-slate-600 hover:text-indigo-600">
+              Assign
+            </Link>
           </div>
         </nav>
         <div className="flex-1">{children}</div>

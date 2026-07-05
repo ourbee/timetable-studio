@@ -57,7 +57,7 @@ The app has no accounts. Instead:
 
 ## Project status
 
-Being built in stages. Current stage: **5 — solver.**
+Being built in stages. Current stage: **6 — grid editor.**
 
 | Stage | Contents | Status |
 |---|---|---|
@@ -66,5 +66,5 @@ Being built in stages. Current stage: **5 — solver.**
 | 3 | Data screens (rooms, teachers, combinations, papers, enrolment) | ✅ |
 | 4 | Feasibility checker (CAS floors, capacity arithmetic) | ✅ |
 | 5 | Solver — master timetable draft | ✅ |
-| 6 | Grid editor with live clash detection + department assignment view | ⬜ |
+| 6 | Grid editor with live clash detection + department assignment view | ✅ |
 | 7 | Exports (xlsx/pdf/docx), Vercel deployment, user manual | ⬜ |
