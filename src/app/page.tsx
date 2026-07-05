@@ -93,7 +93,7 @@ export default function Home() {
     status?.passphraseSet;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div>
       <main className="mx-auto max-w-2xl px-6 py-12">
         <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">
           Stage 1 · Skeleton, storage &amp; passphrase
@@ -196,17 +196,6 @@ export default function Home() {
           {noteMessage && <p className="mt-2 text-sm text-slate-600">{noteMessage}</p>}
         </section>
 
-        <footer className="mt-10 flex items-center justify-between border-t border-slate-200 pt-6 text-sm text-slate-500">
-          <span>
-            Created by <span className="font-semibold text-slate-700">Ritwik Balo</span>
-          </span>
-          <button
-            className="rounded-full border border-amber-300 bg-amber-50 px-4 py-1.5 font-medium text-amber-800"
-            title="UPI details coming soon"
-          >
-            ☕ Buy me a coffee
-          </button>
-        </footer>
       </main>
     </div>
   );

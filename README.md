@@ -58,12 +58,12 @@ The app has no accounts. Instead:
 
 ## Project status
 
-Being built in stages. Current stage: **1 — skeleton, storage, passphrase.**
+Being built in stages. Current stage: **2 — settings + import engine.**
 
 | Stage | Contents | Status |
 |---|---|---|
 | 1 | App skeleton, Supabase storage, passphrase protection | ✅ |
-| 2 | Settings + spreadsheet template import engine | ⬜ |
+| 2 | Settings + spreadsheet template import engine | ✅ |
 | 3 | Data screens (rooms, teachers, combinations, papers, enrolment) | ⬜ |
 | 4 | Feasibility checker (CAS floors, capacity arithmetic) | ⬜ |
 | 5 | Solver — master timetable draft | ⬜ |

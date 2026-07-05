@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -28,7 +29,38 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col bg-slate-50 text-slate-900">
+        <nav className="border-b border-slate-200 bg-white">
+          <div className="mx-auto flex max-w-4xl items-center gap-6 px-6 py-3 text-sm">
+            <Link href="/" className="font-bold tracking-tight text-slate-900">
+              Timetable Studio
+            </Link>
+            <Link href="/" className="text-slate-600 hover:text-indigo-600">
+              Home
+            </Link>
+            <Link href="/settings" className="text-slate-600 hover:text-indigo-600">
+              Settings
+            </Link>
+            <Link href="/import" className="text-slate-600 hover:text-indigo-600">
+              Import &amp; Data
+            </Link>
+          </div>
+        </nav>
+        <div className="flex-1">{children}</div>
+        <footer className="border-t border-slate-200 bg-white">
+          <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-4 text-sm text-slate-500">
+            <span>
+              Created by <span className="font-semibold text-slate-700">Ritwik Balo</span>
+            </span>
+            <button
+              className="rounded-full border border-amber-300 bg-amber-50 px-4 py-1.5 font-medium text-amber-800"
+              title="UPI details coming soon"
+            >
+              ☕ Buy me a coffee
+            </button>
+          </div>
+        </footer>
+      </body>
     </html>
   );
 }
