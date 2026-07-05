@@ -1,36 +1,71 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Timetable Studio
 
-## Getting Started
+A free, open-source web app that generates clash-free college timetables for
+India's NEP four-year undergraduate (FYUGP) structure — Major + Minors + IDC +
+CVAC + AEC bundles — then lets you hand-edit the result with live clash
+warnings.
 
-First, run the development server:
+Created by **Ritwik Balo** (Rani Birla Girls' College, Kolkata).
+Licensed under the [MIT License](LICENSE).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## What makes it different
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **NEP/FYUGP-native.** Subject-combination bundles, rotating IDCs, and
+  semester-wise AEC/CVAC structures are first-class, editable data — not a
+  generic school tool bent out of shape.
+- **CAS-aware.** Teacher ranks carry minimum *required* weekly class counts
+  (for CAS), not just maximum caps. The master timetable allocates slots to
+  departments so every department can meet its CAS floor.
+- **Auto-generate, then hand-edit.** A constraint solver produces a clash-free
+  draft; a grid editor with instant, plain-language clash explanations lets
+  you adjust it.
+- **Nothing hard-coded.** Rooms, time grid, departments, combinations, papers,
+  teachers, ranks — all entered by the user (spreadsheet upload or forms).
+  Example data from RBGC is included purely as an editable demo.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Tech stack
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- [Next.js](https://nextjs.org) (TypeScript) + Tailwind CSS, deployable on
+  Vercel's free tier
+- [Supabase](https://supabase.com) (Postgres) for storage
+- A custom TypeScript constraint solver that runs in the browser in a Web
+  Worker (no paid services, no server timeouts)
 
-## Learn More
+## Security model (no login, still safe)
 
-To learn more about Next.js, take a look at the following resources:
+The app has no accounts. Instead:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- The browser **never** holds a database key. All writes go through the app's
+  own server routes.
+- Server routes check a single **passphrase** (the `APP_PASSPHRASE`
+  environment variable) before saving anything. Visitors without it can look,
+  but cannot change data.
+- The Supabase *service-role* key lives only in server environment variables.
+  Row Level Security is enabled on every table with no public policies, so
+  the publicly-known anon key can do nothing.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Running locally
 
-## Deploy on Vercel
+1. Install [Node.js](https://nodejs.org) 20 or newer.
+2. Clone this repository and run `npm install`.
+3. Copy `.env.example` to `.env.local` and fill in:
+   - `SUPABASE_URL` — your Supabase project URL
+   - `SUPABASE_SERVICE_ROLE_KEY` — the service-role key (Settings → API)
+   - `APP_PASSPHRASE` — any passphrase you choose
+4. In the Supabase SQL Editor, run the contents of `supabase/schema.sql`.
+5. `npm run dev`, then open <http://localhost:3000>. The home page shows a
+   status checklist confirming every piece is connected.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Project status
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Being built in stages. Current stage: **1 — skeleton, storage, passphrase.**
+
+| Stage | Contents | Status |
+|---|---|---|
+| 1 | App skeleton, Supabase storage, passphrase protection | ✅ |
+| 2 | Settings + spreadsheet template import engine | ⬜ |
+| 3 | Data screens (rooms, teachers, combinations, papers, enrolment) | ⬜ |
+| 4 | Feasibility checker (CAS floors, capacity arithmetic) | ⬜ |
+| 5 | Solver — master timetable draft | ⬜ |
+| 6 | Grid editor with live clash detection + department assignment view | ⬜ |
+| 7 | Exports (xlsx/pdf/docx), Vercel deployment, user manual | ⬜ |
