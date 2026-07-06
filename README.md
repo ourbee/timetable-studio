@@ -56,7 +56,7 @@ their own browser, so:
 ## Project status
 
 Built in stages. **All stages complete** — live at
-[timetable-studio-ten.vercel.app](https://timetable-studio-plus.vercel.app/).
+[https://timetable-studio-plus.vercel.app/].
 
 | Stage | Contents | Status |
 |---|---|---|
