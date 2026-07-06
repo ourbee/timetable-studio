@@ -29,34 +29,29 @@ guide to every page, also available inside the app under **Manual**.
 
 - [Next.js](https://nextjs.org) (TypeScript) + Tailwind CSS, deployable on
   Vercel's free tier
-- [Supabase](https://supabase.com) (Postgres) for storage
-- A custom TypeScript constraint solver that runs in the browser in a Web
-  Worker (no paid services, no server timeouts)
+- **No database and no accounts** — each user's data is stored privately in
+  their own browser (localStorage), with one-click Backup/Restore to a JSON file
+- A custom TypeScript constraint solver that runs entirely in the browser (no
+  paid services, no server timeouts)
 
-## Security model (no login, still safe)
+## Data model (no login, nothing shared)
 
-The app has no accounts. Instead:
+The app has no accounts and no server storage. Everything a user enters lives in
+their own browser, so:
 
-- The browser **never** holds a database key. All writes go through the app's
-  own server routes.
-- Server routes check a single **passphrase** (the `APP_PASSPHRASE`
-  environment variable) before saving anything. Visitors without it can look,
-  but cannot change data.
-- The Supabase *service-role* key lives only in server environment variables.
-  Row Level Security is enabled on every table with no public policies, so
-  the publicly-known anon key can do nothing.
+- Anyone can open the app and build a timetable immediately — no passphrase.
+- One college's data can never be seen or overwritten by another; there is no
+  shared workspace.
+- **Import & Data → Download backup** saves everything to a JSON file;
+  **Restore from backup** loads it back — the way to keep data safe or move it
+  between computers.
 
 ## Running locally
 
-1. Install [Node.js](https://nodejs.org) 20 or newer.
+1. Install [Node.js](https://nodejs.org) 22 or newer.
 2. Clone this repository and run `npm install`.
-3. Copy `.env.example` to `.env.local` and fill in:
-   - `SUPABASE_URL` — your Supabase project URL
-   - `SUPABASE_SERVICE_ROLE_KEY` — the service-role key (Settings → API)
-   - `APP_PASSPHRASE` — any passphrase you choose
-4. In the Supabase SQL Editor, run the contents of `supabase/schema.sql`.
-5. `npm run dev`, then open <http://localhost:3000>. The home page shows a
-   status checklist confirming every piece is connected.
+3. `npm run dev`, then open <http://localhost:3000>. No environment variables or
+   database setup are needed.
 
 ## Project status
 

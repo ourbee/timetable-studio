@@ -12,7 +12,14 @@ import {
   TimeGrid,
   ValidationIssue,
 } from "@/lib/model/types";
-import { loadData, saveData, downloadBlob } from "@/lib/client/api";
+import {
+  loadData,
+  loadUpdatedAt,
+  loadAllData,
+  saveAllData,
+  saveData,
+  downloadBlob,
+} from "@/lib/client/api";
 
 type StoredInfo = Record<DatasetKey, { count: number; updatedAt: string | null }>;
 
@@ -33,22 +40,22 @@ export default function ImportPage() {
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const restoreRef = useRef<HTMLInputElement>(null);
 
   async function refreshStored() {
     const info = {} as StoredInfo;
     for (const key of DATASET_KEYS) {
-      const r = await fetch(`/api/data/dataset:${key}`);
-      const j = await r.json();
+      const value = await loadData<unknown[]>(`dataset:${key}`);
       info[key] = {
-        count: Array.isArray(j.value) ? j.value.length : 0,
-        updatedAt: j.updatedAt ?? null,
+        count: Array.isArray(value) ? value.length : 0,
+        updatedAt: await loadUpdatedAt(`dataset:${key}`),
       };
     }
     setStored(info);
   }
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial load from server
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial load from browser storage
     void refreshStored();
   }, []);
 
@@ -130,16 +137,49 @@ export default function ImportPage() {
   }
 
   async function backup() {
-    const r = await fetch("/api/data");
-    const j = await r.json();
-    if (!j.ok) {
-      setMessage(j.error);
-      return;
-    }
+    const data = await loadAllData();
     downloadBlob(
-      new Blob([JSON.stringify(j, null, 2)], { type: "application/json" }),
+      new Blob(
+        [
+          JSON.stringify(
+            { app: "timetable-studio", exportedAt: new Date().toISOString(), data },
+            null,
+            2
+          ),
+        ],
+        { type: "application/json" }
+      ),
       `timetable-studio-backup-${new Date().toISOString().slice(0, 10)}.json`
     );
+    setMessage("Backup downloaded ✓ — keep this file safe.");
+  }
+
+  async function onRestoreFile(file: File) {
+    setBusy("restore");
+    setMessage("Restoring…");
+    try {
+      const parsed = JSON.parse(await file.text());
+      const data =
+        parsed && typeof parsed === "object" && parsed.data ? parsed.data : parsed;
+      if (!data || typeof data !== "object") {
+        setMessage("That file is not a Timetable Studio backup.");
+        return;
+      }
+      const r = await saveAllData(data as Record<string, unknown>);
+      if (!r.ok) {
+        setMessage(`Restore stopped: ${r.error}`);
+        return;
+      }
+      await refreshStored();
+      setMessage(
+        `Restored ${r.count} item${r.count === 1 ? "" : "s"} into this browser ✓`
+      );
+    } catch {
+      setMessage("That file could not be read as a backup (.json).");
+    } finally {
+      setBusy("");
+      if (restoreRef.current) restoreRef.current.value = "";
+    }
   }
 
   return (
@@ -266,7 +306,7 @@ export default function ImportPage() {
             disabled={errors.length > 0 || busy !== ""}
             className="mt-4 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
           >
-            {busy === "save" ? "Saving…" : "Save all to database"}
+            {busy === "save" ? "Saving…" : "Save all"}
           </button>
           {errors.length > 0 && (
             <span className="ml-3 text-sm text-slate-500">
@@ -295,12 +335,36 @@ export default function ImportPage() {
             ))}
           </div>
         )}
-        <button
-          onClick={backup}
-          className="mt-4 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-        >
-          Download full backup (JSON)
-        </button>
+        <p className="mt-4 text-sm text-slate-600">
+          Your work is saved in <strong>this browser only</strong> — private to
+          you, and never shared with other users. Download a backup to keep it
+          safe or to move it to another computer, and restore it here.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button
+            onClick={backup}
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Download backup (JSON)
+          </button>
+          <button
+            onClick={() => restoreRef.current?.click()}
+            disabled={busy !== ""}
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+          >
+            {busy === "restore" ? "Restoring…" : "Restore from backup"}
+          </button>
+          <input
+            ref={restoreRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void onRestoreFile(f);
+            }}
+          />
+        </div>
       </section>
 
       {message && <p className="mt-4 text-sm font-medium text-slate-700">{message}</p>}

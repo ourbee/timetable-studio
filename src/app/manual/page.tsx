@@ -17,7 +17,7 @@ const SECTIONS: { id: string; title: string }[] = [
   { id: "what", title: "1. What this app does" },
   { id: "ideas", title: "2. A few ideas that make it clear" },
   { id: "order", title: "3. The order to do things in" },
-  { id: "home", title: "4. Home — unlocking" },
+  { id: "home", title: "4. Home & where data lives" },
   { id: "settings", title: "5. Settings — your weekly grid" },
   { id: "import", title: "6. Import & Data — the spreadsheet" },
   { id: "view", title: "7. View & Edit — correcting data" },
@@ -109,8 +109,10 @@ export default function ManualPage() {
             </li>
           </ol>
           <p>
-            Everything you enter is saved online, so you can close the app and
-            come back to exactly where you left off.
+            There is no sign-up and no password — anyone can start straight
+            away. Everything you enter is saved privately in your own web
+            browser, so you can close the app and come back to exactly where you
+            left off on the same computer.
           </p>
         </Section>
 
@@ -142,11 +144,12 @@ export default function ManualPage() {
             how your college runs the paper (theory, practical or tutorial).
           </p>
           <Note>
-            <strong>The passphrase protects saving, not viewing.</strong> Anyone
-            with the web address can open the app and look around, or try
-            uploading their own spreadsheet — but saving changes to your
-            college’s timetable needs your passphrase. It’s the key to the filing
-            cabinet, not to the building.
+            <strong>Your work is private to your browser.</strong> There is no
+            login. Everything you enter is stored on your own computer, in your
+            own browser — no other college or visitor can see it or change it.
+            Because of that, keep a <strong>backup</strong> (a one-click download
+            on the Import &amp; Data page) so you never lose your work and can
+            move it to another computer.
           </Note>
         </Section>
 
@@ -156,7 +159,7 @@ export default function ManualPage() {
             that you revisit only the pages you need.
           </p>
           <ol className="ml-5 list-decimal space-y-1">
-            <li><strong>Home</strong> — unlock editing with your passphrase.</li>
+            <li><strong>Home</strong> — a quick overview and a start button.</li>
             <li><strong>Settings</strong> — set your weekly grid.</li>
             <li><strong>Import &amp; Data</strong> — upload your spreadsheet.</li>
             <li><strong>View &amp; Edit</strong> — check and hand-correct data.</li>
@@ -168,24 +171,31 @@ export default function ManualPage() {
           </ol>
         </Section>
 
-        <Section id="home" title="4. Home — unlocking, and the health check">
-          <p>The Home page has two jobs.</p>
+        <Section id="home" title="4. Home, and where your data lives">
           <p>
-            A <strong>setup checklist</strong> shows green ticks when the app is
-            correctly connected to its online storage. If the app is already set
-            up for you, these are green and you can ignore them.
+            The Home page is just a friendly starting point: one line on what the
+            app does, a <strong>Get started</strong> button, and the five steps to
+            a finished timetable. There is nothing to set up and nothing to log
+            into — click straight through to whichever step you need.
           </p>
           <p>
-            The <strong>editing lock</strong> shows either 🔒 locked or 🔓
-            unlocked. To make changes, type your passphrase and click{" "}
-            <strong>Unlock</strong>. It stays unlocked in your browser until you
-            click <strong>Lock editing</strong> or clear your browser data. If
-            you only want to look, you don’t need the passphrase at all.
+            <strong>Where your data is kept.</strong> Everything you enter lives
+            in <em>this browser on this computer</em>. It is private to you: no
+            other user of the app can see or change it, and you never need a
+            password. The trade-off is that it is tied to this browser — so:
           </p>
-          <p>
-            If you ever forget the passphrase it can be reset — that’s a one-line
-            change on the hosting side; ask whoever set up the app for you.
-          </p>
+          <ul className="ml-5 list-disc space-y-1">
+            <li>
+              If you clear your browser data, or switch to another computer, your
+              timetable won’t follow automatically.
+            </li>
+            <li>
+              To guard against that, use <strong>Download backup</strong> on the
+              Import &amp; Data page every so often. It saves everything as one
+              small file you can keep safe or carry to another computer and load
+              with <strong>Restore from backup</strong>.
+            </li>
+          </ul>
         </Section>
 
         <Section id="settings" title="5. Settings — your weekly grid">
@@ -305,9 +315,11 @@ export default function ManualPage() {
             Click <strong>Upload</strong>, choose your file, and the app reads it.
             It shows <strong>red problems</strong> (contradictory or unusable —
             must be fixed before saving) and <strong>amber notices</strong>
-            (worth knowing, not fatal). If it passes, save. The{" "}
-            <strong>JSON backup</strong> button downloads a safety copy of
-            everything — keep it somewhere safe.
+            (worth knowing, not fatal). If it passes, click <strong>Save all</strong>{" "}
+            to store it in your browser. This page also has{" "}
+            <strong>Download backup</strong> (saves everything as one file) and{" "}
+            <strong>Restore from backup</strong> (loads such a file back) — your
+            safety net and the way to move your work between computers.
           </p>
         </Section>
 
@@ -499,12 +511,13 @@ export default function ManualPage() {
         <Section id="habits" title="13. Everyday habits and troubleshooting">
           <ul className="ml-5 list-disc space-y-1">
             <li>
-              <strong>Unlock first.</strong> If a Save button seems to do nothing,
-              check the lock on Home — you probably need the passphrase.
+              <strong>Download a backup</strong> from Import now and then — it’s
+              your undo of last resort, and the only way to move your work to
+              another computer or recover it if the browser is cleared.
             </li>
             <li>
-              <strong>Save the JSON backup</strong> from Import now and then; it’s
-              your undo of last resort.
+              <strong>Use the same browser.</strong> Your data lives in the
+              browser you entered it on; open the app there to find your work.
             </li>
             <li>
               <strong>Combinations change every year</strong> — update that sheet

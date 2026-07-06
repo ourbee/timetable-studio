@@ -26,8 +26,9 @@ Timetable Studio does it in three steps:
 3. **You fine-tune the draft** by hand if you want, assign teachers, and
    **export** the finished timetable as a spreadsheet, PDF or Word document.
 
-Everything you enter is saved online, so you can close the app and come back to
-exactly where you left off.
+There is no sign-up and no password — anyone can start straight away. Everything
+you enter is saved privately in your own web browser, so you can close the app
+and come back to exactly where you left off on the same computer.
 
 ---
 
@@ -55,10 +56,11 @@ week.** A Major paper with 5 sessions becomes five separate cells in the week.
 This is a number *you* decide, because it depends on how your college runs the
 paper's credits (as theory, practical or tutorial).
 
-**The passphrase protects saving, not viewing.** Anyone with the web address
-can open the app and look around, or even try uploading their own spreadsheet.
-But **saving changes to your college's timetable** needs your passphrase. Think
-of it as the key to your filing cabinet, not the key to the building.
+**Your work is private to your browser.** There is no login. Everything you
+enter is stored on your own computer, in your own browser — no other college or
+visitor can see it or change it. Because of that, keep a **backup** (a one-click
+download on the Import & Data page) so you never lose your work and can move it
+to another computer.
 
 ---
 
@@ -66,7 +68,7 @@ of it as the key to your filing cabinet, not the key to the building.
 
 The top menu is roughly in the order you should use it, the first time:
 
-1. **Home** — unlock editing with your passphrase.
+1. **Home** — a quick overview and a start button.
 2. **Settings** — set your weekly grid (days, periods, breaks).
 3. **Import & Data** — upload your spreadsheet of combinations, papers,
    teachers, enrolment and rooms.
@@ -82,23 +84,22 @@ After the first time, you usually only revisit the pages you need.
 
 ---
 
-## 4. Home — unlocking, and the health check
+## 4. Home, and where your data lives
 
-The Home page has two jobs.
+The Home page is just a friendly starting point: one line on what the app does,
+a **Get started** button, and the five steps to a finished timetable. There is
+nothing to set up and nothing to log into — click straight through to whichever
+step you need.
 
-**A setup checklist** shows green ticks when the app is correctly connected to
-its online storage. If you are just *using* an already-set-up app, these will
-all be green already and you can ignore them.
+**Where your data is kept.** Everything you enter lives in *this browser on this
+computer*. It is private to you: no other user of the app can see or change it,
+and you never need a password. The trade-off is that it is tied to this browser:
 
-**The editing lock.** At the top it says either *🔒 locked* or *🔓 unlocked*.
-
-- To make changes, type your **passphrase** into the box and click **Unlock**.
-  It stays unlocked in your browser until you click **Lock editing** or clear
-  your browser data.
-- If you only want to look, you don't need the passphrase at all.
-
-If you ever forget the passphrase, it can be reset — that is a one-line change
-on the hosting side; ask whoever set up the app for you.
+- If you clear your browser data, or switch to another computer, your timetable
+  won't follow automatically.
+- To guard against that, use **Download backup** on the Import & Data page every
+  so often. It saves everything as one small file you can keep safe or carry to
+  another computer and load with **Restore from backup**.
 
 ---
 
@@ -193,8 +194,10 @@ plain English:
 - **Amber notices** — things worth knowing but not fatal (for example, a subject
   in Combinations that has no matching paper yet).
 
-If it all passes, click to **save**. There is also a **JSON backup** button that
-downloads a copy of everything as a safety net — keep it somewhere safe.
+If it all passes, click **Save all** to store it in your browser. This page also
+has **Download backup** (saves everything as one file) and **Restore from
+backup** (loads such a file back) — your safety net, and the way to move your
+work between computers.
 
 ---
 
@@ -337,10 +340,11 @@ nothing is ever silently dropped.
 
 ## 13. Everyday habits and troubleshooting
 
-- **Unlock first.** If a Save button seems to do nothing, check the lock on
-  Home — you probably need to enter the passphrase.
-- **Save the JSON backup** from the Import page now and then; it's your undo of
-  last resort.
+- **Download a backup** from the Import page now and then — it's your undo of
+  last resort, and the only way to move your work to another computer or recover
+  it if the browser is cleared.
+- **Use the same browser.** Your data lives in the browser you entered it on;
+  open the app there to find your work.
 - **Combinations change every year** — update that sheet each session rather
   than assuming last year's still holds.
 - **"No paper found for…" (amber):** a subject in Combinations has no matching
