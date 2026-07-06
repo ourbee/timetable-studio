@@ -7,6 +7,9 @@ warnings.
 
 Created by **Ritwik Balo**. Licensed under the [MIT License](LICENSE).
 
+📖 **New to the app? Read the [User Manual](USER-MANUAL.md)** — a plain-language
+guide to every page, also available inside the app under **Manual**.
+
 ## What makes it different
 
 - **NEP/FYUGP-native.** Subject-combination bundles, rotating IDCs, and
@@ -57,7 +60,8 @@ The app has no accounts. Instead:
 
 ## Project status
 
-Being built in stages. Current stage: **7 — exports, deployment, manual.**
+Built in stages. **All stages complete** — live at
+[timetable-studio-ten.vercel.app](https://timetable-studio-ten.vercel.app).
 
 | Stage | Contents | Status |
 |---|---|---|
@@ -68,5 +72,5 @@ Being built in stages. Current stage: **7 — exports, deployment, manual.**
 | 5 | Solver — master timetable draft | ✅ |
 | 6 | Grid editor with live clash detection + department assignment view | ✅ |
 | 7a | Exports — editable xlsx / PDF / Word per cohort, department, room + master | ✅ |
-| 7b | Vercel deployment | ⬜ |
-| 7c | User manual | ⬜ |
+| 7b | Vercel deployment (live) | ✅ |
+| 7c | In-app user manual + `USER-MANUAL.md` | ✅ |

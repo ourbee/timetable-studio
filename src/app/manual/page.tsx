@@ -1,0 +1,540 @@
+// The in-app user manual. A plain-language guide to every page, written for a
+// non-programmer. Static content only (no data, no client hooks), so it stays
+// a lightweight server component. The same text lives in USER-MANUAL.md at the
+// repo root for reading/printing on GitHub.
+
+import Link from "next/link";
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+
+export const metadata: Metadata = {
+  title: "Manual · Timetable Studio",
+  description:
+    "Plain-language guide to using Timetable Studio — every page explained for a non-programmer.",
+};
+
+const SECTIONS: { id: string; title: string }[] = [
+  { id: "what", title: "1. What this app does" },
+  { id: "ideas", title: "2. A few ideas that make it clear" },
+  { id: "order", title: "3. The order to do things in" },
+  { id: "home", title: "4. Home — unlocking" },
+  { id: "settings", title: "5. Settings — your weekly grid" },
+  { id: "import", title: "6. Import & Data — the spreadsheet" },
+  { id: "view", title: "7. View & Edit — correcting data" },
+  { id: "feasibility", title: "8. Feasibility — is it possible?" },
+  { id: "generate", title: "9. Generate — building the draft" },
+  { id: "editor", title: "10. Editor — hand-tuning" },
+  { id: "assign", title: "11. Assign — teachers to classes" },
+  { id: "export", title: "12. Export — the finished timetable" },
+  { id: "habits", title: "13. Habits & troubleshooting" },
+];
+
+function Section({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} className="scroll-mt-20 border-t border-slate-200 pt-8">
+      <h2 className="text-xl font-bold tracking-tight text-slate-900">{title}</h2>
+      <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-slate-700">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function Note({ children }: { children: ReactNode }) {
+  return (
+    <p className="rounded-lg border-l-4 border-indigo-300 bg-indigo-50/60 px-4 py-3 text-slate-700">
+      {children}
+    </p>
+  );
+}
+
+export default function ManualPage() {
+  return (
+    <main className="mx-auto max-w-3xl px-6 py-12">
+      <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">
+        User Manual
+      </p>
+      <h1 className="mt-1 text-3xl font-bold tracking-tight">Using Timetable Studio</h1>
+      <p className="mt-2 text-slate-600">
+        A plain-language guide for the person who runs the timetable. You do not
+        need to know anything about computers or programming — if you can fill in
+        a spreadsheet and click buttons, you can build a full college timetable
+        with this app.
+      </p>
+
+      {/* Table of contents */}
+      <nav className="mt-8 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <p className="text-sm font-semibold text-slate-800">On this page</p>
+        <ol className="mt-2 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+          {SECTIONS.map((s) => (
+            <li key={s.id}>
+              <a href={`#${s.id}`} className="text-indigo-600 hover:underline">
+                {s.title}
+              </a>
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      <div className="mt-10 space-y-10">
+        <Section id="what" title="1. What this app does, in one minute">
+          <p>
+            A college following the NEP four-year structure has to fit hundreds
+            of classes into a weekly grid of days and periods, without ever
+            putting the same students, the same room, or the same department in
+            two places at once. By hand this takes days and still leaves clashes.
+          </p>
+          <p>Timetable Studio does it in three steps:</p>
+          <ol className="ml-5 list-decimal space-y-1">
+            <li>
+              <strong>You give it the facts</strong> — the subject combinations,
+              the papers, the teachers, the student numbers and the rooms
+              (through a spreadsheet).
+            </li>
+            <li>
+              It <strong>checks whether a timetable is even possible</strong>,
+              then <strong>builds a clash-free draft automatically</strong>.
+            </li>
+            <li>
+              You <strong>fine-tune</strong> the draft, assign teachers, and{" "}
+              <strong>export</strong> it as a spreadsheet, PDF or Word document.
+            </li>
+          </ol>
+          <p>
+            Everything you enter is saved online, so you can close the app and
+            come back to exactly where you left off.
+          </p>
+        </Section>
+
+        <Section id="ideas" title="2. A few ideas that make everything else clear">
+          <p>Read these once — they explain why the app asks for what it asks for.</p>
+          <p>
+            <strong>The timetable gives slots to departments, not to individual
+            teachers.</strong> When the app builds the grid it decides “the
+            History department teaches here”, not “Professor X teaches here”. You
+            choose which teacher takes each class afterwards, on the Assign page.
+            This matches how departments actually share teaching among staff.
+          </p>
+          <p>
+            <strong>A “combination” is one set of choices a group of students
+            follows</strong> — for example B.A. History Major with Political
+            Science and Sociology minors and Journalism as the IDC. The app needs
+            every combination because two subjects in the same combination must
+            never be scheduled at the same time.
+          </p>
+          <p>
+            <strong>“Course Type” is the role a paper plays</strong> — Major,
+            Minor, IDC, AEC, CVAC and so on. The same subject can be a Major for
+            one group and a Minor for another; the Course Type tells them apart.
+          </p>
+          <p>
+            <strong>“Sessions per week” is how many separate classes of a paper
+            happen each week.</strong> A Major paper with 5 sessions becomes five
+            cells in the week. This is a number you decide, because it depends on
+            how your college runs the paper (theory, practical or tutorial).
+          </p>
+          <Note>
+            <strong>The passphrase protects saving, not viewing.</strong> Anyone
+            with the web address can open the app and look around, or try
+            uploading their own spreadsheet — but saving changes to your
+            college’s timetable needs your passphrase. It’s the key to the filing
+            cabinet, not to the building.
+          </Note>
+        </Section>
+
+        <Section id="order" title="3. The order to do things in">
+          <p>
+            The top menu is roughly the order to use it the first time. After
+            that you revisit only the pages you need.
+          </p>
+          <ol className="ml-5 list-decimal space-y-1">
+            <li><strong>Home</strong> — unlock editing with your passphrase.</li>
+            <li><strong>Settings</strong> — set your weekly grid.</li>
+            <li><strong>Import &amp; Data</strong> — upload your spreadsheet.</li>
+            <li><strong>View &amp; Edit</strong> — check and hand-correct data.</li>
+            <li><strong>Feasibility</strong> — ask whether a timetable is possible.</li>
+            <li><strong>Generate</strong> — build the clash-free draft.</li>
+            <li><strong>Editor</strong> — nudge individual classes if you want.</li>
+            <li><strong>Assign</strong> — write in which teacher takes each class.</li>
+            <li><strong>Export</strong> — download the finished timetable.</li>
+          </ol>
+        </Section>
+
+        <Section id="home" title="4. Home — unlocking, and the health check">
+          <p>The Home page has two jobs.</p>
+          <p>
+            A <strong>setup checklist</strong> shows green ticks when the app is
+            correctly connected to its online storage. If the app is already set
+            up for you, these are green and you can ignore them.
+          </p>
+          <p>
+            The <strong>editing lock</strong> shows either 🔒 locked or 🔓
+            unlocked. To make changes, type your passphrase and click{" "}
+            <strong>Unlock</strong>. It stays unlocked in your browser until you
+            click <strong>Lock editing</strong> or clear your browser data. If
+            you only want to look, you don’t need the passphrase at all.
+          </p>
+          <p>
+            If you ever forget the passphrase it can be reset — that’s a one-line
+            change on the hosting side; ask whoever set up the app for you.
+          </p>
+        </Section>
+
+        <Section id="settings" title="5. Settings — your weekly grid">
+          <p>Describe the shape of your teaching week, before any classes exist.</p>
+          <ul className="ml-5 list-disc space-y-1">
+            <li>
+              <strong>For each day</strong>, set whether it is a working day and
+              how many periods it has. Days can differ (Saturday can be shorter).
+            </li>
+            <li>
+              <strong>Breaks:</strong> mark any period that is a recess with no
+              classes. If your college has no fixed break, leave these empty.
+            </li>
+            <li><strong>Period length</strong> in minutes is for your printouts.</li>
+            <li>
+              <strong>Semesters running together:</strong> tick the semesters
+              that run in the same part of the year. The app solves them together
+              so nothing is double-booked across semesters.
+            </li>
+            <li>
+              <strong>One session of a paper per day:</strong> normally on; stops
+              the same paper reaching the same students twice in a day.
+            </li>
+          </ul>
+          <p>
+            Click <strong>Save</strong> when done. Nothing here saves while the
+            app is locked — unlock on Home first.
+          </p>
+        </Section>
+
+        <Section id="import" title="6. Import & Data — the spreadsheet">
+          <p>
+            The main way to get your information in. You work with{" "}
+            <strong>one workbook</strong> that has five tabs, in a program you
+            already know (Excel, Google Sheets, LibreOffice), then upload it.
+          </p>
+          <p className="font-semibold text-slate-800">Getting the template</p>
+          <ul className="ml-5 list-disc space-y-1">
+            <li>
+              <strong>Blank template</strong> — the empty workbook with the
+              correct headings and a “READ ME FIRST” tab explaining every column.
+            </li>
+            <li>
+              <strong>Example workbook</strong> — the same thing filled in with a
+              complete imaginary sample college. Study it, then replace the sample
+              rows with your own.
+            </li>
+          </ul>
+          <p className="font-semibold text-slate-800">The five sheets</p>
+          <p>
+            <strong>Combinations</strong> — one row per semester + major + course
+            type. The <em>Options</em> column lists the subject(s): one if fixed,
+            or several separated by commas if the student chooses. Put{" "}
+            <strong>ALL</strong> in the Major column for something every student
+            in that semester takes.
+          </p>
+          <p>
+            <strong>Papers</strong> — one row per paper actually taught:
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="bg-slate-50 text-left">
+                  <th className="border border-slate-200 px-2 py-1.5">Column</th>
+                  <th className="border border-slate-200 px-2 py-1.5">What to put</th>
+                  <th className="border border-slate-200 px-2 py-1.5">Needed?</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ["Subject or Paper Name", "The subject, spelled exactly as in Combinations (e.g. Alternative English)", "Yes"],
+                  ["Course Type", "Major, Minor, IDC, AEC, CVAC… (base word, no numbers)", "Yes"],
+                  ["Department offered by", "The department that teaches it (Alternative English → English)", "Yes"],
+                  ["Semester", "1–8", "Yes"],
+                  ["Sessions per week", "How many separate classes happen each week", "Yes"],
+                  ["Periods per session", "1 for a normal class; 2 for a double period / practical", "Optional (blank = 1)"],
+                  ["Room type", "Blank for any ordinary room; Lab or Seminar to require that kind", "Optional"],
+                  ["Paper title", "A custom name for the printout; blank gives an automatic one", "Optional"],
+                ].map(([c, w, n]) => (
+                  <tr key={c}>
+                    <td className="border border-slate-200 px-2 py-1.5 font-medium">{c}</td>
+                    <td className="border border-slate-200 px-2 py-1.5">{w}</td>
+                    <td className="border border-slate-200 px-2 py-1.5">{n}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Note>
+            <strong>Why “Subject or Paper Name” and not just the department?</strong>{" "}
+            Because the name students choose and the department that teaches it
+            are sometimes different — <em>Alternative English</em> is chosen by
+            students but taught by the English department. The subject name is
+            what links this paper to the Combinations sheet, so it must match the
+            wording there.
+          </Note>
+          <p>
+            <strong>Teachers</strong> — one row per teacher: unique{" "}
+            <strong>initials</strong> (they identify the teacher everywhere),
+            name, department, rank, the weekly minimum classes they must get (for
+            CAS), their maximum, and an optional off-day.
+          </p>
+          <p>
+            <strong>Enrolment</strong> — student numbers. A row with Component and
+            Option blank is a major’s <strong>total strength</strong>; a row with
+            them filled in is how many chose that option. Option rows are
+            optional — leave them out and the app estimates an even split and
+            marks it clearly as an estimate.
+          </p>
+          <p>
+            <strong>Rooms</strong> — one row per room: name, seats, and type
+            (Lecture, Lab, Seminar, or your own labels — these must match the
+            “Room type” used on the Papers sheet).
+          </p>
+          <p className="font-semibold text-slate-800">Uploading</p>
+          <p>
+            Click <strong>Upload</strong>, choose your file, and the app reads it.
+            It shows <strong>red problems</strong> (contradictory or unusable —
+            must be fixed before saving) and <strong>amber notices</strong>
+            (worth knowing, not fatal). If it passes, save. The{" "}
+            <strong>JSON backup</strong> button downloads a safety copy of
+            everything — keep it somewhere safe.
+          </p>
+        </Section>
+
+        <Section id="view" title="7. View & Edit — correcting data by hand">
+          <p>
+            Everything you uploaded appears here as five editable tables. Use this
+            for small fixes without re-uploading the whole spreadsheet.
+          </p>
+          <ul className="ml-5 list-disc space-y-1">
+            <li>Click any cell to change it.</li>
+            <li><strong>+ Add row</strong> adds a blank row to the current table.</li>
+            <li>The <strong>✕</strong> at the end of a row deletes it.</li>
+            <li>
+              <strong>Save all changes</strong> re-runs the same plain-English
+              checks and refuses to save if there is a red problem.
+            </li>
+            <li>
+              <strong>Discard changes &amp; reload</strong> throws away unsaved
+              edits and reloads the last saved version.
+            </li>
+          </ul>
+          <p>
+            On the Papers table the printed name is worked out for you from the
+            Subject, Course Type and Semester — unless you type your own in the
+            optional <strong>Paper title</strong> column.
+          </p>
+        </Section>
+
+        <Section id="feasibility" title="8. Feasibility — is a timetable even possible?">
+          <p>
+            Before building anything, this page does the arithmetic a human would
+            do to sanity-check the plan and reports it in words:
+          </p>
+          <ul className="ml-5 list-disc space-y-1">
+            <li>
+              <strong>Demand vs. capacity:</strong> whether the classes a cohort
+              needs can fit in the periods available.
+            </li>
+            <li>
+              <strong>Department workload vs. teachers:</strong> whether each
+              department can cover its papers while meeting every teacher’s CAS
+              minimum — flagging the short-staffed and the over-committed.
+            </li>
+            <li>
+              <strong>Room capacity:</strong> where a class is bigger than the
+              largest suitable room and must be split into sections.
+            </li>
+            <li>
+              <strong>Reserve classes:</strong> if there is spare room in the
+              grid, how it could be handed out fairly.
+            </li>
+          </ul>
+          <p>
+            Read the notes, fix anything serious back on Import / View &amp; Edit,
+            and return. A healthy verdict here means Generate is very likely to
+            succeed.
+          </p>
+        </Section>
+
+        <Section id="generate" title="9. Generate — building the draft">
+          <p>
+            Click <strong>Generate draft timetable</strong> and the app places
+            every class so that no hard rule is broken: no cohort, room or
+            department is ever in two places at once, room types are respected,
+            and your settings are honoured.
+          </p>
+          <ul className="ml-5 list-disc space-y-1">
+            <li>It usually finishes in about a second.</li>
+            <li>
+              It reports how many classes it placed and whether any could not be
+              placed (with the reason).
+            </li>
+            <li>
+              Pick a <strong>view</strong> — the whole master table, or one
+              cohort, department or room — and flip between{" "}
+              <strong>days across</strong> and <strong>days down</strong>.
+            </li>
+          </ul>
+          <p>
+            The result is saved as your working draft. Generate again any time;
+            each run is independent.
+          </p>
+        </Section>
+
+        <Section id="editor" title="10. Editor — hand-tuning the draft">
+          <p>
+            Generate gives you a correct timetable; the Editor lets you make it
+            nicer — moving a class to a preferred time, freeing a room — without
+            ever creating a clash.
+          </p>
+          <ol className="ml-5 list-decimal space-y-1">
+            <li><strong>Click a class</strong> to pick it up.</li>
+            <li>
+              <strong>Click any cell</strong> to move it there. If the move would
+              break a rule, the app refuses and tells you why in plain words. If
+              it’s allowed, it moves.
+            </li>
+            <li>
+              <strong>Lock</strong> a class (🔒) to protect it from accidental
+              moves.
+            </li>
+            <li>
+              <strong>Take a class off the grid</strong> to park it in the
+              Unplaced tray and place it elsewhere later.
+            </li>
+            <li>
+              <strong>Change room</strong> from the list of rooms free at that
+              time.
+            </li>
+          </ol>
+          <p>
+            A banner always tells you whether the whole timetable is currently
+            clash-free.
+          </p>
+          <p>
+            <strong>Saved versions:</strong> save the current timetable as a named
+            snapshot, keep up to a dozen, load any one back, and{" "}
+            <strong>compare</strong> two to see exactly what changed. Nothing is
+            final until you click <strong>Save timetable</strong>.
+          </p>
+        </Section>
+
+        <Section id="assign" title="11. Assign — putting teachers to classes">
+          <p>
+            The timetable allocates slots to departments; here a department writes
+            in which teacher takes each class.
+          </p>
+          <ol className="ml-5 list-decimal space-y-1">
+            <li>
+              <strong>Choose your department</strong> at the top — you then see
+              only its classes.
+            </li>
+            <li>
+              For each class, <strong>type the teacher’s initials</strong> (from
+              the Teachers sheet). A drop-down suggests your department’s initials.
+            </li>
+            <li>
+              The app checks live and warns about unrecognised initials, a teacher
+              on their off-day, a <strong>double-booking</strong>, going over a
+              teacher’s weekly maximum, or too many classes in a row.
+            </li>
+            <li>
+              A running table shows each teacher’s class count against their CAS
+              minimum.
+            </li>
+          </ol>
+          <p>
+            Assignments are saved separately from the timetable, so you can keep
+            adjusting them without touching the grid.
+          </p>
+        </Section>
+
+        <Section id="export" title="12. Export — the finished timetable">
+          <p>Download the timetable to share, print or edit further.</p>
+          <ol className="ml-5 list-decimal space-y-1">
+            <li>
+              <strong>Tick the views you want:</strong> the Master timetable,
+              individual cohorts, departments, or rooms. All ticked by default;
+              use Select all / Clear all per group.
+            </li>
+            <li>
+              Choose <strong>days across</strong> or <strong>days down</strong>,
+              and whether to <strong>include teacher initials</strong> from Assign.
+            </li>
+            <li>
+              Click a download button:
+              <ul className="ml-5 mt-1 list-disc space-y-1">
+                <li>
+                  <strong>Excel (.xlsx)</strong> — fully editable, one sheet per
+                  view. Best for further tweaking.
+                </li>
+                <li>
+                  <strong>PDF</strong> — one landscape page per view. Best for
+                  printing and emailing.
+                </li>
+                <li>
+                  <strong>Word (.docx)</strong> — one landscape page per view.
+                  Best for adding letterhead or notes.
+                </li>
+              </ul>
+            </li>
+          </ol>
+          <p>
+            Any classes that could not be placed are listed under the master
+            timetable, so nothing is ever silently dropped.
+          </p>
+        </Section>
+
+        <Section id="habits" title="13. Everyday habits and troubleshooting">
+          <ul className="ml-5 list-disc space-y-1">
+            <li>
+              <strong>Unlock first.</strong> If a Save button seems to do nothing,
+              check the lock on Home — you probably need the passphrase.
+            </li>
+            <li>
+              <strong>Save the JSON backup</strong> from Import now and then; it’s
+              your undo of last resort.
+            </li>
+            <li>
+              <strong>Combinations change every year</strong> — update that sheet
+              each session.
+            </li>
+            <li>
+              <strong>“No paper found for…” (amber):</strong> a subject in
+              Combinations has no matching Papers row. Add it, matching Subject,
+              Course Type and Semester.
+            </li>
+            <li>
+              <strong>A class won’t move in the Editor:</strong> read the refusal
+              message — it names the exact rule in the way.
+            </li>
+            <li>
+              <strong>Export looks empty:</strong> you haven’t generated a draft
+              yet, or you’re viewing a cohort/room with no classes. Generate first.
+            </li>
+          </ul>
+        </Section>
+      </div>
+
+      <p className="mt-12 border-t border-slate-200 pt-6 text-sm text-slate-500">
+        Created by <span className="font-semibold text-slate-700">Ritwik Balo</span>.
+        All examples use a neutral imaginary “sample college”. Ready to start?{" "}
+        <Link href="/" className="text-indigo-600 hover:underline">
+          Go to the Home page
+        </Link>
+        .
+      </p>
+    </main>
+  );
+}
