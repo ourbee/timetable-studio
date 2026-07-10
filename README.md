@@ -5,9 +5,11 @@ India's NEP four-year undergraduate (FYUGP) structure — Major + Minors + IDC +
 CVAC + AEC bundles — then lets you hand-edit the result with live clash
 warnings.
 
+Live at https://timetable-studio-plus.vercel.app/
+
 Created by **Ritwik Balo**. Licensed under the [MIT License](LICENSE).
 
-📖 **New to the app? Read the [User Manual](USER-MANUAL.md)** — a plain-language
+Read the [User Manual](USER-MANUAL.md)** — a plain-language
 guide to every page, also available inside the app under **Manual**.
 
 ## What makes it different
