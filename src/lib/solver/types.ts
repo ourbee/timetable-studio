@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // Shared shapes for the section planner and the solver engine.
 //
 // A SECTION is one schedulable class: a paper, delivered to a set of

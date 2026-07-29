@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // Builds the downloadable .xlsx template — blank or prefilled with the
 // built-in sample. Runs in the browser (imported dynamically so the exceljs
 // bundle only loads when the user actually clicks Download).

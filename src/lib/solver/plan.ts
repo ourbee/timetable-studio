@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // Section planning: turn the uploaded structure into concrete schedulable
 // sections. Default policy (adjustable by hand later in the editor stage):
 // merge every cohort that needs the same paper into shared sections, opening

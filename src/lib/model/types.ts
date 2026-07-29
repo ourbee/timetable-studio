@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // The shared data model. Everything the user enters — via spreadsheet upload
 // or forms — is parsed into these shapes, validated, stored in Supabase as
 // JSON documents, and later consumed by the feasibility checker and solver.

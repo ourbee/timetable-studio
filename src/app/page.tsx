@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // Home / dashboard. A plain get-started page: what the app is, the handful of
 // steps to a finished timetable, and buttons straight into the workflow.
 // No login, no setup checklist — every visitor can start building immediately,

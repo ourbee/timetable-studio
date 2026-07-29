@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // The in-app user manual. A plain-language guide to every page, written for a
 // non-programmer. Static content only (no data, no client hooks), so it stays
 // a lightweight server component. The same text lives in USER-MANUAL.md at the
@@ -541,7 +546,16 @@ export default function ManualPage() {
       </div>
 
       <p className="mt-12 border-t border-slate-200 pt-6 text-sm text-slate-500">
-        Created by <span className="font-semibold text-slate-700">Ritwik Balo</span>.
+        Created by{" "}
+        <a
+          href="https://github.com/ourbee"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold text-slate-700 underline underline-offset-2 hover:text-indigo-600"
+        >
+          Ritwik Balo
+        </a>
+        .
         All examples use a neutral imaginary “sample college”. Ready to start?{" "}
         <Link href="/" className="text-indigo-600 hover:underline">
           Go to the Home page

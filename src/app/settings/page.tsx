@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 "use client";
 
 // Settings: the time grid (days, periods, breaks) and general scheduling

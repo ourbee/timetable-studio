@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 "use client";
 
 // The one timetable table used everywhere (Generate, Editor, Assign).

@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // PDF export: one landscape A4 page (or more, if a grid overflows) per
 // selected view. Loaded dynamically so jspdf stays out of the main bundle.
 

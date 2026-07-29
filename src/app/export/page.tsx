@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 "use client";
 
 // Stage 7: exports. Pick which views of the saved timetable to export

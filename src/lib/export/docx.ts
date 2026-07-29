@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // Word (.docx) export: one landscape section per selected view. Loaded
 // dynamically so the docx library stays out of the main bundle.
 

@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // Parses an uploaded workbook back into Datasets.
 // Tolerant of column order and header spelling variations; strict about
 // content (validate.ts does the real checking afterwards).

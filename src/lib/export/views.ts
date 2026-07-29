@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // Turns the saved timetable draft into flat, format-neutral "view tables" —
 // one per master / cohort / department / room — that the xlsx, pdf and docx
 // exporters all render the same way. Pure functions, no I/O, so they can be

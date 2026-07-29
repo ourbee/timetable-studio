@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
@@ -74,9 +79,22 @@ export default function RootLayout({
         </nav>
         <div className="flex-1">{children}</div>
         <footer className="border-t border-slate-200 bg-white">
-          <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-4 text-sm text-slate-500">
-            <span>
-              Created by <span className="font-semibold text-slate-700">Ritwik Balo</span>
+          <div className="mx-auto flex max-w-4xl flex-col items-center gap-3 px-6 py-4 text-sm text-slate-500 sm:flex-row sm:justify-between sm:gap-4">
+            <span className="flex flex-col gap-0.5 text-center sm:text-left">
+              <span>
+                Created by{" "}
+                <a
+                  href="https://github.com/ourbee"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-slate-700 underline underline-offset-2 hover:text-indigo-600"
+                >
+                  Ritwik Balo
+                </a>
+              </span>
+              <span className="text-xs text-slate-400">
+                © 2026 Ritwik Balo. All rights reserved.
+              </span>
             </span>
             <button
               className="rounded-full border border-amber-300 bg-amber-50 px-4 py-1.5 font-medium text-amber-800"

@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // Validation of uploaded data, in plain language.
 // "error"   → blocks saving (the data is contradictory or unusable)
 // "warning" → saved anyway, but the user should know (e.g. a subject has no

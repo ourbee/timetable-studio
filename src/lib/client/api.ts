@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // Browser-side storage for the app's data.
 //
 // Every college that uses Timetable Studio works entirely in its OWN browser:

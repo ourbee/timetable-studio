@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // Editable .xlsx export: one worksheet per selected view (master, cohorts,
 // departments, rooms). Loaded dynamically so exceljs stays out of the main
 // bundle.

@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // Built-in sample data: a fictional college following the NEP four-year
 // structure (Semester I). This is DEMO data only — every institution uploads
 // its own. Papers are derived programmatically from the combination structure

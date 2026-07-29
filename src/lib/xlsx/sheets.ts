@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // Single source of truth for the workbook layout: sheet names, column
 // headers, and per-sheet help text. Template generation and upload parsing
 // both read from here, so they can never drift apart.

@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // The feasibility checker: plain arithmetic that answers, BEFORE any solving,
 // "can a timetable exist at all — and if not, exactly why?"
 //

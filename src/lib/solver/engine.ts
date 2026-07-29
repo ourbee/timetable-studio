@@ -1,3 +1,8 @@
+/*
+ * Copyright © 2026 Ritwik Balo. All rights reserved.
+ * https://github.com/ourbee
+ */
+
 // The solver engine. Pure TypeScript, no dependencies, deterministic for a
 // given seed — runs in a Web Worker (or inline as a fallback).
 //
