@@ -100,7 +100,7 @@ export default function EditorPage() {
   const [notice, setNotice] = useState<Notice>(null);
   const [view, setView] = useState<BoardView>("cohort");
   const [entity, setEntity] = useState("");
-  const [orientation, setOrientation] = useState<Orientation>("days-across");
+  const [orientation, setOrientation] = useState<Orientation>("days-down");
   const [saving, setSaving] = useState(false);
 
   /* ---------- versions ---------- */

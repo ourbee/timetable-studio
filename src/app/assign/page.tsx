@@ -64,7 +64,7 @@ export default function AssignPage() {
   const [dept, setDept] = useState("");
   const [assignments, setAssignments] = useState<Record<string, string>>({});
   const [general, setGeneral] = useState<GeneralSettings>(defaultGeneralSettings);
-  const [orientation, setOrientation] = useState<Orientation>("days-across");
+  const [orientation, setOrientation] = useState<Orientation>("days-down");
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");

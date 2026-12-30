@@ -467,7 +467,7 @@ export default function ManualPage() {
             <li>
               Look at it by <strong>students</strong>, <strong>department</strong> or{" "}
               <strong>room</strong>, or see the <strong>whole college</strong>, and flip between{" "}
-              <strong>days across</strong> and <strong>days down</strong>.
+              <strong>days down</strong> (the usual view) and <strong>days across</strong>.
             </li>
           </ul>
           <p>
@@ -576,7 +576,7 @@ export default function ManualPage() {
               group to pick from it.
             </li>
             <li>
-              Choose <strong>days across</strong> or <strong>days down</strong>,
+              Choose <strong>days down</strong> or <strong>days across</strong>,
               and whether to <strong>include teacher initials</strong> from the
               Teachers page.
             </li>

@@ -43,7 +43,7 @@ export default function ExportPage() {
   const [stale, setStale] = useState(false);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [orientation, setOrientation] = useState<Orientation>("days-across");
+  const [orientation, setOrientation] = useState<Orientation>("days-down");
   const [includeInitials, setIncludeInitials] = useState(true);
   const [busy, setBusy] = useState<"" | "xlsx" | "pdf" | "docx">("");
   const [message, setMessage] = useState("");

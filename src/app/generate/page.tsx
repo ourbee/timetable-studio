@@ -35,7 +35,7 @@ export default function GeneratePage() {
   const [keepTeachers, setKeepTeachers] = useState(true);
   const [view, setView] = useState<BoardView>("cohort");
   const [entity, setEntity] = useState("");
-  const [orientation, setOrientation] = useState<Orientation>("days-across");
+  const [orientation, setOrientation] = useState<Orientation>("days-down");
 
   useEffect(() => {
     void (async () => {

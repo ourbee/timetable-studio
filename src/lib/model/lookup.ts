@@ -84,10 +84,17 @@ export function paperFinder(papers: PaperRow[]): PaperFinder {
   };
 }
 
+/** A headcount as whole people. */
+export const wholeStudents = (n: number): number => Math.ceil(n - 1e-6);
+
 export type Headcount = {
   /** The major's total strength, or null when no TOTAL row exists. */
   strength(semester: number, major: string): number | null;
-  /** Students of `major` attending `option` in this combination row. */
+  /**
+   * Students of `major` attending `option` in this combination row. An even share
+   * may be a fraction: add the groups of a class up first, then use wholeStudents.
+   * Rounding each small group up would make a shared class look far too big.
+   */
   attendees(row: CombinationRow, major: string, option: string): number | null;
 };
 
@@ -121,7 +128,7 @@ export function headcounts(enrolment: EnrolmentRow[]): Headcount {
       // Whoever is not counted under another option shares the rest evenly.
       const counted = row.options.reduce((s, o) => s + (known(o) ?? 0), 0);
       const open = row.options.filter((o) => known(o) === undefined).length;
-      return Math.ceil(Math.max(0, total - counted) / open);
+      return Math.max(0, total - counted) / open;
     },
   };
 }

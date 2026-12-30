@@ -302,7 +302,7 @@ per paper per day) are honoured.
 - When it's done it reports how many classes it placed and whether any could not
   be placed (with the reason).
 - You can look at it by **students**, **department** or **room**, or see the
-  **whole college** at once, and flip between **days across** and **days down** layouts.
+  **whole college** at once, and flip between **days down** (the usual view) and **days across** layouts.
 
 Shared classes are merged to save teachers, but only as far as your rooms and
 staff allow: if too many classes would need the one big hall, the app opens
@@ -403,7 +403,7 @@ print or edit further.
    - individual **rooms**.
    Everything is ticked by default; use *Whole college only* or
    *Nothing* for a quick start, then open a group to pick from it.
-2. Choose **days across** or **days down**, and whether to **include teacher
+2. Choose **days down** or **days across**, and whether to **include teacher
    initials** (from the Teachers page) in the cells.
 3. Click one of the three download buttons:
    - **Excel spreadsheet (.xlsx)** — fully editable, one sheet per view. Best if

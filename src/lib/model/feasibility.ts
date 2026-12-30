@@ -29,7 +29,7 @@ import {
 } from "./types";
 import { teachingDays } from "./breaks";
 import { countsFor, isWhole, offeredIn, offeringConflicts, offeringName, offers } from "./offerings";
-import { headcounts, paperFinder, rowMajors } from "./lookup";
+import { headcounts, paperFinder, rowMajors, wholeStudents } from "./lookup";
 import { isAway, namedFor, planningData, roomOpenTo, teachesDepartment } from "./staffing";
 import { buildPlan, roomPressure } from "@/lib/solver/plan";
 
@@ -238,7 +238,7 @@ export function computeFeasibility(
     }
     const known = d.claims.filter((c) => c.attendees !== null);
     if (known.length < d.claims.length) unknownAttendees = true;
-    const totalAttendees = known.reduce((s, c) => s + (c.attendees as number), 0);
+    const totalAttendees = wholeStudents(known.reduce((s, c) => s + (c.attendees as number), 0));
 
     const mergedSections = Math.max(1, Math.ceil(totalAttendees / cap));
     const min = d.sessionsPerWeek * mergedSections;

@@ -24,8 +24,8 @@ export function OrientationToggle({
   onChange: (o: Orientation) => void;
 }) {
   const options: { key: Orientation; label: string }[] = [
-    { key: "days-across", label: "Days across ▤" },
     { key: "days-down", label: "Days down ▥" },
+    { key: "days-across", label: "Days across ▤" },
   ];
   return (
     <span className="inline-flex overflow-hidden rounded-lg border border-slate-300">

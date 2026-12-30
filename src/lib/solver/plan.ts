@@ -15,7 +15,7 @@ import {
   normName,
 } from "@/lib/model/types";
 import { breaksOn, teachingDays } from "@/lib/model/breaks";
-import { headcounts, paperFinder, rowMajors } from "@/lib/model/lookup";
+import { headcounts, paperFinder, rowMajors, wholeStudents } from "@/lib/model/lookup";
 import { isAway, maxInRow, namedFor, planningData, roomOpenTo, teachesDepartment, teachesPaper } from "@/lib/model/staffing";
 import { covers, parseTimes } from "@/lib/model/times";
 import { Claim, Section, SolveInput } from "./types";
@@ -127,7 +127,7 @@ export function buildPlan(
         }
         if (cl.attendees > largest)
           warnings.push(
-            `${paper.name}: ${cl.major} (${cl.attendees} students) exceeds the largest room (${largest}) — split into ${parts} parts.`
+            `${paper.name}: ${cl.major} (${wholeStudents(cl.attendees)} students) exceeds the largest room (${largest}) — split into ${parts} parts.`
           );
       } else {
         units.push(cl);
@@ -165,7 +165,7 @@ export function buildPlan(
         sessionsPerWeek: paper.sessionsPerWeek,
         periodsPerSession: paper.periodsPerSession,
         roomType: paper.roomType,
-        size: known.length > 0 ? known.reduce((s, c) => s + (c.attendees as number), 0) : null,
+        size: known.length > 0 ? wholeStudents(known.reduce((s, c) => s + (c.attendees as number), 0)) : null,
         claims: bin.claims,
         together: paper.sameTime ? normName(paper.sameTime) : undefined,
         fixed: fixed.length > 0 ? fixed.slice(0, paper.sessionsPerWeek) : undefined,
@@ -222,7 +222,7 @@ function pack(units: Claim[], packCap: number) {
   const bins: { size: number; claims: Claim[] }[] = [];
   units.forEach((u) => {
     const need = u.attendees ?? 0;
-    const bin = bins.find((b) => b.size + need <= packCap);
+    const bin = bins.find((b) => wholeStudents(b.size + need) <= packCap);
     if (bin) {
       bin.size += need;
       bin.claims.push(u);

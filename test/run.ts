@@ -153,6 +153,16 @@ test("students left over from counted options are shared by the uncounted ones",
   assert.equal(h.attendees(row, "X", "History"), 5);
 });
 
+test("small groups sharing a class are added up before rounding", () => {
+  // five majors of 4 students, each spread over three subjects: 20 students in all
+  const majors = ["A", "B", "C", "D", "E"];
+  const options = ["X", "Y", "Z"];
+  const data = small(options.map((o) => paper({ name: o, subject: o, component: "IDC" })));
+  data.combinations = majors.map((major) => ({ semester: 1, major, component: "IDC", compulsory: true, options }));
+  data.enrolment = majors.map((major) => ({ semester: 1, major, component: "", option: "", students: 4 }));
+  assert.deepEqual(buildPlan(data, grid, general).sections.map((s) => s.size), [7, 7, 7]);
+});
+
 test("locked classes stay exactly where they are", () => {
   const plan = buildPlan(sampleDatasets(), grid, general);
   const fixed = solve(plan.input, { seed: 1 }).placements.slice(0, 25);
