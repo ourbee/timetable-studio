@@ -271,6 +271,9 @@ optional **Paper title** column.
 
 Before building anything, this page does the arithmetic a human would do to sanity-check the plan, and reports it in words. It tells you things like:
 
+- **Subject combinations:** what each major studies in each semester, exactly as
+  the app will plan it. Check this first. It comes from the Combinations table on
+  the Data page, so correct it there.
 - **Demand vs. capacity in the week:** whether the classes a cohort needs can
   actually fit in the number of periods available.
 - **Department workload vs. teachers:** whether each department has enough

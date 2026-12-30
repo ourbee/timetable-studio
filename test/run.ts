@@ -153,6 +153,23 @@ test("students left over from counted options are shared by the uncounted ones",
   assert.equal(h.attendees(row, "X", "History"), 5);
 });
 
+test("the check shows what each major studies, with ALL rows filled in", () => {
+  const data = small([paper({ name: "D", subject: "D" }), paper({ name: "X", subject: "X", component: "IDC" })]);
+  data.combinations.push(
+    { semester: 1, major: "ALL", component: "IDC", compulsory: true, options: ["X", "Y"] },
+    { semester: 3, major: "D", component: "Major", compulsory: true, options: ["D"] } // not running
+  );
+  assert.deepEqual(computeFeasibility(data, grid, { ...general, semestersRunning: [1] }).combinations, [
+    {
+      semester: 1, major: "D", strength: 40,
+      courses: [
+        { component: "Major", options: [{ subject: "D", noPaper: false }] },
+        { component: "IDC", options: [{ subject: "X", noPaper: false }, { subject: "Y", noPaper: true }] },
+      ],
+    },
+  ]);
+});
+
 test("small groups sharing a class are added up before rounding", () => {
   // five majors of 4 students, each spread over three subjects: 20 students in all
   const majors = ["A", "B", "C", "D", "E"];

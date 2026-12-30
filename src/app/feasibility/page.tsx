@@ -10,6 +10,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { CombinationList } from "@/components/CombinationList";
 import { Fold, FoldedList, Notice, Page } from "@/components/ui";
 import {
   DATASET_KEYS,
@@ -129,6 +130,23 @@ export default function FeasibilityPage() {
           <p className="font-semibold">Worth knowing</p>
           <FoldedList items={watch} />
         </Notice>
+      )}
+
+      {report.combinations.length > 0 && (
+        <Fold
+          title="Subject combinations"
+          summary={`what each of the ${report.combinations.length} groups of students studies`}
+        >
+          <p className="mt-1 text-sm text-slate-600">
+            These come from the{" "}
+            <Link href="/data" className="font-medium underline">
+              Combinations table
+            </Link>{" "}
+            on the Data page; change them there. Where there is a choice, the app keeps every
+            option free of clashes with the rest of that group&apos;s classes.
+          </p>
+          <CombinationList items={report.combinations} />
+        </Fold>
       )}
 
       <Fold title="Student load" summary={count(report.cohorts)}>

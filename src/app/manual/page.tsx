@@ -420,6 +420,11 @@ export default function ManualPage() {
           </p>
           <ul className="ml-5 list-disc space-y-1">
             <li>
+              <strong>Subject combinations:</strong> what each major studies in each
+              semester, exactly as the app will plan it. Check this first. It comes
+              from the Combinations table on the Data page, so correct it there.
+            </li>
+            <li>
               <strong>Demand vs. capacity:</strong> whether the classes a cohort
               needs can fit in the periods available.
             </li>

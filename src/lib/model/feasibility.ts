@@ -55,6 +55,15 @@ export type CohortLoad = {
   problems: string[];
 };
 
+/** What one group of students studies, as the timetable will be planned. */
+export type StudentCombination = {
+  semester: number;
+  major: string;
+  strength: number | null;
+  // each student takes one of the options; noPaper = nothing to schedule for it
+  courses: { component: string; options: { subject: string; noPaper: boolean }[] }[];
+};
+
 export type DeptReport = {
   department: string;
   teacherCount: number;
@@ -96,6 +105,7 @@ export type FeasibilityReport = {
   slots: SlotSummary;
   semestersChecked: number[];
   semestersIgnored: number[];
+  combinations: StudentCombination[];
   cohorts: CohortLoad[];
   departments: DeptReport[];
   reserves: ReserveRow[];
@@ -265,6 +275,24 @@ export function computeFeasibility(
       "Some cohorts have no TOTAL enrolment row, so their class sizes are unknown — room-split and demand figures treat them as one section. Add enrolment totals for accurate numbers."
     );
   }
+
+  /* --- What each group of students studies --- */
+  const combinations: StudentCombination[] = semestersChecked.flatMap((semester) =>
+    (cohortsBySem.get(semester) ?? []).map((major) => ({
+      semester,
+      major,
+      strength: students.strength(semester, major),
+      courses: data.combinations
+        .filter((c) => c.semester === semester && majorsOf(c).some((m) => normName(m) === normName(major)))
+        .map((c) => ({
+          component: c.component,
+          options: c.options.map((subject) => ({
+            subject,
+            noPaper: findPapers(subject, c.component, semester).missing.length > 0,
+          })),
+        })),
+    }))
+  );
 
   /* --- Cohort (student) weekly load --- */
   const cohorts: CohortLoad[] = [];
@@ -570,6 +598,7 @@ export function computeFeasibility(
     slots,
     semestersChecked,
     semestersIgnored,
+    combinations,
     cohorts,
     departments,
     reserves,

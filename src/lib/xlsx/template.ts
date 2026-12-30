@@ -49,7 +49,8 @@ export async function buildTemplateWorkbook(demo: Datasets | null): Promise<Blob
   const lines: string[] = [
     "TIMETABLE STUDIO — DATA WORKBOOK",
     "",
-    "Fill the first five sheets below (the sixth, Courses offered, is optional), then upload this file on the Import page.",
+    "Fill the first five sheets below (the sixth, Courses offered, is optional), then upload this file on the Data page.",
+    "Not in this workbook: working days, periods, breaks and running semesters (set them on the Week page), and which teacher takes which class (fill that in on the Teachers page).",
     "The app checks everything and explains any problem in plain language before saving.",
     demo
       ? "This copy is PREFILLED with a complete sample college — study it, then replace with your own data."
