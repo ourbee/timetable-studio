@@ -59,6 +59,12 @@ export default function RootLayout({
                 © 2026 Ritwik Balo. All rights reserved. Version {version}
               </span>
             </span>
+            <a
+              href="https://ourbee.github.io/college-suite/"
+              className="rounded-full border border-slate-300 bg-white px-4 py-1.5 font-medium text-slate-700 hover:border-indigo-500 hover:text-indigo-600"
+            >
+              ← Return to College Suite
+            </a>
             <button
               className="rounded-full border border-amber-300 bg-amber-50 px-4 py-1.5 font-medium text-amber-800"
               title="UPI details coming soon"
