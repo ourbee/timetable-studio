@@ -6,6 +6,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import SiteNav, { StepLinks } from "@/components/SiteNav";
+import { version } from "../../package.json";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -55,7 +56,7 @@ export default function RootLayout({
                 </a>
               </span>
               <span className="text-xs text-slate-400">
-                © 2026 Ritwik Balo. All rights reserved.
+                © 2026 Ritwik Balo. All rights reserved. Version {version}
               </span>
             </span>
             <button
