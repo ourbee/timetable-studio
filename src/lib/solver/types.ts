@@ -62,11 +62,20 @@ export type SolveInput = {
   days: { day: string; periods: number[] }[]; // periods open to at least one semester
   breaks: Record<number, Record<string, number[]>>; // semester → day → its break periods
   staff: {
-    // away: "day|period"; maxPerDay: 0 = no limit; maxInRow: successive classes
-    teachers: { away: Set<string>; maxPerDay: number; maxInRow: number }[];
+    // away: "day|period"; maxPerDay, maxPerWeek: 0 = no limit; maxInRow: successive classes
+    teachers: {
+      initials: string;
+      away: Set<string>;
+      maxPerDay: number;
+      maxPerWeek: number;
+      maxInRow: number;
+    }[];
     // section → which teachers could take it. A section that is not listed has
     // no teacher data behind it, so teachers do not limit it.
     eligible: Record<string, number[]>;
+    // "sectionId#session" → the teachers already allotted to that weekly class.
+    // It then has to be at a time when they are free.
+    allotted: Record<string, number[]>;
   };
   onePaperSessionPerDay: boolean;
   avoidLongGaps: boolean; // count long waits between classes far more than short ones

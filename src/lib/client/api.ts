@@ -84,7 +84,10 @@ export async function loadAllData(): Promise<Record<string, unknown>> {
   return out;
 }
 
-/** Restore a backup: writes every key/value back into this browser. */
+/**
+ * Restore a backup: writes every key/value back into this browser. Whatever the
+ * backup does not have goes, so an old timetable never stays behind on new data.
+ */
 export async function saveAllData(
   data: Record<string, unknown>
 ): Promise<{ ok: boolean; error?: string; count: number }> {
@@ -94,6 +97,9 @@ export async function saveAllData(
     if (!r.ok) return { ok: false, error: r.error, count };
     count++;
   }
+  Object.keys(await loadAllData()).forEach((key) => {
+    if (!(key in data)) window.localStorage.removeItem(PREFIX + key);
+  });
   return { ok: true, count };
 }
 

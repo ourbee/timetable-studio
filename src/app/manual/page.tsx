@@ -476,6 +476,10 @@ export default function ManualPage() {
             app opens smaller parallel sections instead.
           </p>
           <p>
+            If teachers are already filled in, tick <strong>Keep the teachers already allotted</strong>. Each class then
+            stays with its teacher and is given a time when that teacher is free.
+          </p>
+          <p>
             The result is saved as your working draft. You can generate again any
             time. Classes you <strong>locked</strong> on the Edit page stay where
             they are, and if you changed the timetable by hand the app asks first
@@ -512,6 +516,18 @@ export default function ManualPage() {
           <p>
             A banner always tells you whether the whole timetable is currently
             clash-free.
+          </p>
+          <p>
+            <strong>Fixing clashes.</strong> Clashes are listed under Rooms, Teachers, Students and Times.{" "}
+            <strong>Suggest a fix</strong>, next to a clash, offers a few ways out: another room at the same time, an
+            exchange of rooms, a free time, two classes exchanging times, or a colleague who is free. None of them
+            causes a new clash. <strong>Fix all by moving classes</strong> clears everything it can in one go, moving
+            as few classes as it can. It never moves a locked class or changes a teacher, and{" "}
+            <strong>Undo</strong> brings the old arrangement back.
+          </p>
+          <p>
+            A teacher who is needed in two places at once counts as a clash here too, once initials are filled in on
+            the Teachers page.
           </p>
           <p>
             <strong>Saved versions:</strong> save the current timetable as a named

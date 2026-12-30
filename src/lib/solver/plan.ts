@@ -356,7 +356,8 @@ export function buildEnvironment(
   sections: Section[],
   allData: Datasets,
   grid: TimeGrid,
-  general: GeneralSettings
+  general: GeneralSettings,
+  initials: Record<string, string> = {} // teachers already allotted, as in AssignmentsDoc
 ): SolveInput {
   const data = planningData(allData, general);
   const days = teachingDays(grid, null);
@@ -370,10 +371,12 @@ export function buildEnvironment(
   const teachers = data.teachers.map((t) => {
     const away = isAway(t);
     return {
+      initials: t.initials,
       away: new Set(
         days.flatMap(({ day, periods }) => periods.filter((p) => away(day, p)).map((p) => `${day}|${p}`))
       ),
       maxPerDay: t.maxPerDay ?? 0,
+      maxPerWeek: t.maxPerWeek,
       maxInRow: maxInRow(t, general),
     };
   });
@@ -387,12 +390,20 @@ export function buildEnvironment(
     );
   });
 
+  const indexOf = new Map(data.teachers.map((t, i) => [normName(t.initials), i]));
+  const allotted: SolveInput["staff"]["allotted"] = {};
+  Object.entries(initials).forEach(([key, text]) => {
+    // initials nobody has are reported on the Teachers page
+    const who = new Set(text.split(",").flatMap((x) => indexOf.get(normName(x)) ?? []));
+    if (who.size > 0) allotted[key] = [...who];
+  });
+
   return {
     sections,
     rooms: data.rooms,
     days,
     breaks,
-    staff: { teachers, eligible },
+    staff: { teachers, eligible, allotted },
     onePaperSessionPerDay: general.onePaperSessionPerDay,
     avoidLongGaps: general.avoidLongGaps ?? true,
   };

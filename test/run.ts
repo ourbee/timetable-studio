@@ -10,12 +10,13 @@ import { validateDatasets } from "@/lib/model/validate";
 import { Datasets, PaperRow, TimeGrid, defaultTimeGrid } from "@/lib/model/types";
 import { breaksOn, gridFor } from "@/lib/model/breaks";
 import { buildViewTable, flattenTable, listViews } from "@/lib/export/views";
-import { buildPlan, sectionsClash } from "@/lib/solver/plan";
+import { buildEnvironment, buildPlan, sectionsClash } from "@/lib/solver/plan";
 import { parseTimes, periodTime, shortBreakAfter } from "@/lib/model/times";
 import { parseWorkbook } from "@/lib/xlsx/parse";
 import { buildTemplateWorkbook } from "@/lib/xlsx/template";
 import ExcelJS from "exceljs";
-import { gapCost, moveTargets, softScore, solve, tryMove, verify } from "@/lib/solver/engine";
+import { findClashes, gapCost, moveTargets, softScore, solve, tryMove, verify } from "@/lib/solver/engine";
+import { applyMoves, applyTeachers, describeFix, fixAll, suggestFixes } from "@/lib/solver/suggest";
 import type { SolveInput, SolveResult } from "@/lib/solver/types";
 
 const grid: TimeGrid = defaultTimeGrid();
@@ -166,8 +167,8 @@ test("spacing and capitals in department names do not matter", () => {
   const plan = buildPlan(data, grid, general);
   const [a] = plan.sections;
   const twin = { ...a, id: "twin", claims: a.claims.map((c) => ({ ...c, major: "Other" })) };
-  const { teachers, eligible } = plan.input.staff;
-  const input = { ...plan.input, sections: [a, twin], staff: { teachers, eligible: { ...eligible, twin: eligible[a.id] } } };
+  const { eligible } = plan.input.staff;
+  const input = { ...plan.input, sections: [a, twin], staff: { ...plan.input.staff, eligible: { ...eligible, twin: eligible[a.id] } } };
   const at = { day: "Monday", period: 1 };
   const move = tryMove(input, [{ sectionId: a.id, session: 0, ...at, room: "R1" }], { sectionId: "twin", session: 0 }, at);
   assert.equal(move.ok, false); // the only teacher is already busy
@@ -597,6 +598,100 @@ test("departments can allot their own teachers", () => {
   assert.deepEqual([a.bySemester, a.required], [{ 1: 18 }, 25]);
   assert.ok(a.messages.some((m) => m.includes("All courses (Sem 1) will have 18 classes a week, fewer than the 25")));
   assert.ok(f.notes.some((n) => n.message.includes("CAS minimums") && n.message.includes("A (18 of 20)")));
+});
+
+// two departments whose students and rooms have nothing to do with each other
+function strangers(initials: Record<string, string> = {}, rooms = ["R1", "R2"]) {
+  const data = small([]);
+  data.combinations = ["D", "E"].map((d) => ({ semester: 1, major: d, component: "Major", compulsory: true, options: [d] }));
+  data.papers = ["D", "E"].map((d) => paper({ name: d, department: d, subject: d, sessionsPerWeek: 2 }));
+  data.teachers = ["D", "E"].flatMap((d) =>
+    [1, 2].map((n) => ({
+      initials: `${d}${n}`, name: d, department: d, rank: "", casMinPerWeek: 0, maxPerWeek: 20, offDay: "",
+      multiDept: true, otherDepartments: ["D", "E"],
+    }))
+  );
+  data.enrolment = [];
+  data.rooms = rooms.map((room) => ({ room, capacity: 50, type: "Lecture" }));
+  const { sections } = buildPlan(data, grid, general);
+  return buildEnvironment(sections, data, grid, general, initials);
+}
+const none = new Set<string>();
+const spot = (sectionId: string, session: number, day: string, period: number, room: string) => ({ sectionId, session, day, period, room });
+
+test("a room used twice is solved by another room, at the same time", () => {
+  const board = [spot("d#1", 0, "Monday", 1, "R1"), spot("e#1", 0, "Monday", 1, "R1")];
+  const input = strangers();
+  const [clash] = findClashes(input, board);
+  assert.equal(clash.kind, "room");
+  assert.deepEqual([...clash.keys].sort(), ["d#1#0", "e#1#0"]);
+  const [first] = suggestFixes(input, board, clash, none);
+  assert.equal(first.kind, "room");
+  assert.deepEqual(findClashes(input, applyMoves(board, first)), []);
+  assert.equal(applyMoves(board, first)[0].period, 1);
+});
+
+test("rooms are exchanged when only an exchange helps", () => {
+  // D needs the lab, where E sits although any room would do for it
+  const input = strangers();
+  input.rooms[1].type = "Lab";
+  input.sections[0].roomType = "Lab";
+  const board = [spot("d#1", 0, "Monday", 1, "R1"), spot("e#1", 0, "Monday", 1, "R2")];
+  const [clash] = findClashes(input, board);
+  const [first] = suggestFixes(input, board, clash, none);
+  assert.equal(first.kind, "rooms");
+  assert.deepEqual(applyMoves(board, first).map((p) => p.room), ["R2", "R1"]);
+});
+
+test("a teacher in two places is noticed, and a free colleague or time suggested", () => {
+  const initials = { "d#1#0": "D1", "e#1#0": "D1" };
+  const input = strangers(initials);
+  const board = [spot("d#1", 0, "Monday", 1, "R1"), spot("e#1", 0, "Monday", 1, "R2")];
+  const [clash, ...more] = findClashes(input, board);
+  assert.equal(more.length, 0);
+  assert.equal(clash.kind, "teacher");
+  assert.match(clash.text, /D1 is also teaching “D” then/);
+  const ideas = suggestFixes(input, board, clash, none);
+  assert.ok(ideas.some((i) => i.kind === "time") && ideas.some((i) => i.kind === "teacher"));
+  const swap = ideas.find((i) => i.kind === "teacher")!;
+  assert.match(describeFix(swap, input.sections, board), /^Same time, another teacher: “[DE]” to [DE]\d, who is free then$/);
+  const now = strangers(applyTeachers(initials, swap));
+  assert.deepEqual(findClashes(now, board), []);
+  // and by hand: the time is refused, with the reason
+  const move = tryMove(input, board, { sectionId: "e#1", session: 0 }, { day: "Monday", period: 1 });
+  assert.ok(!move.ok && /D1 is also teaching/.test(move.reason));
+});
+
+test("suggestions leave locked classes alone", () => {
+  const input = strangers({}, ["R1"]);
+  const board = [spot("d#1", 0, "Monday", 1, "R1"), spot("e#1", 0, "Monday", 1, "R1")];
+  const [clash] = findClashes(input, board);
+  const ideas = suggestFixes(input, board, clash, new Set(["d#1#0"]));
+  assert.ok(ideas.length > 0);
+  ideas.forEach((i) => assert.ok(i.moves.every((m) => m.sectionId !== "d#1")));
+  assert.deepEqual(suggestFixes(input, board, clash, new Set(["d#1#0", "e#1#0"])), []);
+});
+
+testAsync("a board full of clashes can be put right in one go", async () => {
+  const { input } = buildPlan(sampleDatasets(), grid, general);
+  const good = solve(input, { seed: 1 }).placements;
+  // push every fifth class into the first period of its day
+  const bad = good.map((p, i) => (i % 5 === 0 ? { ...p, period: 1 } : p));
+  const before = findClashes(input, bad).length;
+  assert.ok(before > 5, `only ${before} clashes to fix`);
+  const lock = new Set([`${bad[1].sectionId}#${bad[1].session}`]);
+  const fixed = await fixAll(input, bad, lock);
+  assert.deepEqual(verify(input, fixed), []);
+  assert.equal(fixed.length, bad.length);
+  assert.deepEqual(fixed[1], bad[1]);
+});
+
+test("a new timetable keeps every class with its teacher, never in two places", () => {
+  // one person takes everything in both departments
+  const input = strangers({ "d#1#0": "D1", "d#1#1": "D1", "e#1#0": "D1", "e#1#1": "D1" });
+  const r = solve(input, { seed: 1 });
+  assert.equal(r.unplaced.length, 0);
+  assert.equal(new Set(r.placements.map((p) => `${p.day}|${p.period}`)).size, 4);
 });
 
 testAsync("every column survives the workbook, and older workbooks still open", async () => {

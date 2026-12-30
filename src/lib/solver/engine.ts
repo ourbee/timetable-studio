@@ -46,7 +46,7 @@ function mulberry32(seed: number) {
 type Slot = { day: string; period: number };
 type Session = { sectionId: string; session: number };
 
-const keyOf = (p: Session) => `${p.sectionId}#${p.session}`;
+export const keyOf = (p: Session) => `${p.sectionId}#${p.session}`;
 
 // tryFit's reasons, which the editor turns into fuller explanations
 const WHY = {
@@ -59,11 +59,26 @@ const WHY = {
   dayLimit: "the department's teachers have reached their daily limit",
   staff: "the department has no free teacher in that slot",
   room: "no suitable room is free",
+  teacherAway: "its teacher is off or unavailable then",
+  teacherBusy: "its teacher is taking another class then",
+  teacherDay: "its teacher would have too many classes that day",
+  teacherRow: "its teacher would have too many classes in a row",
 };
 
 type Failure = { reason: string; section: Section };
 
-class State {
+export type ClashKind = "room" | "students" | "teacher" | "time";
+
+/** Something wrong on the board, and the classes that could move to put it right. */
+export type Clash = {
+  kind: ClashKind;
+  keys: string[]; // "sectionId#session": the class itself first, then those it collides with
+  text: string;
+};
+
+type Problem = { kind: ClashKind; why: string; others: Placement[] };
+
+export class State {
   readonly input: SolveInput;
   readonly clash: Map<string, Set<string>>;
   readonly staff: Staff;
@@ -82,12 +97,15 @@ class State {
   dayCount = new Map<string, number>(); // "sectionId|day" → sessions that day
   placed = new Map<string, Placement>(); // "sectionId#session"
   private readonly staffLoad = new Map<string, number[]>(); // "teachers|day" → classes per period
+  private readonly allotted: Map<string, number[]>; // "sectionId#session" → its own teachers
+  private readonly teacherDays = new Map<string, Placement[]>(); // "teacher|day" → their classes
   placements: Placement[] = [];
 
   constructor(input: SolveInput, clash: Map<string, Set<string>>) {
     this.input = input;
     this.clash = clash;
     this.staff = new Staff(input);
+    this.allotted = new Map(Object.entries(input.staff.allotted));
     this.hasHomes = input.rooms.some((r) => (r.homeDepartments ?? []).length > 0);
     const together = new Map<string, Section[]>();
     input.sections.forEach((s) => {
@@ -209,6 +227,39 @@ class State {
     return null;
   }
 
+  /** The teachers allotted to this weekly class; empty while nobody is. */
+  teachersOf(key: string): number[] {
+    return this.allotted.get(key) ?? [];
+  }
+
+  classesOf(teacher: number, day: string): Placement[] {
+    return this.teacherDays.get(`${teacher}|${day}`) ?? [];
+  }
+
+  /** What stops this teacher from taking a class then, given the rest of their day. */
+  teacherProblem(
+    teacher: number,
+    day: string,
+    span: number[],
+    leaveOut?: Set<Placement>
+  ): { why: string; others: Placement[] } | null {
+    const t = this.input.staff.teachers[teacher];
+    if (span.some((p) => t.away.has(`${day}|${p}`))) return { why: WHY.teacherAway, others: [] };
+    const today = this.classesOf(teacher, day).filter((o) => !leaveOut?.has(o));
+    const covers = (o: Placement, p: number) =>
+      p >= o.period && p < o.period + this.sectionById.get(o.sectionId)!.periodsPerSession;
+    const busy = today.filter((o) => span.some((p) => covers(o, p)));
+    if (busy.length > 0) return { why: WHY.teacherBusy, others: busy };
+    if (t.maxPerDay > 0 && today.length >= t.maxPerDay) return { why: WHY.teacherDay, others: today };
+    let from = span[0];
+    let to = span[span.length - 1];
+    while (today.some((o) => covers(o, from - 1))) from--;
+    while (today.some((o) => covers(o, to + 1))) to++;
+    if (to - from + 1 > t.maxInRow && to - from + 1 > span.length)
+      return { why: WHY.teacherRow, others: today.filter((o) => o.period <= to && o.period >= from) };
+    return null;
+  }
+
   private addLoad(section: Section, day: string, periods: number[], by: 1 | -1) {
     const key = this.staff.keyOf(section.id);
     if (key === undefined) return;
@@ -243,6 +294,10 @@ class State {
     const cap = this.staff.dayCap(section.id, slot.day);
     if (cap !== Infinity && this.staffDay(section, slot.day).length >= cap) return { reason: WHY.dayLimit };
     if (this.tooManyInRow(section, slot.day, span)) return { reason: WHY.inRow };
+    for (const t of this.teachersOf(keyOf({ sectionId: section.id, session }))) {
+      const problem = this.teacherProblem(t, slot.day, span);
+      if (problem) return { reason: problem.why };
+    }
 
     // a single room must be free across the whole span
     for (const room of this.roomsFor(section)) {
@@ -256,33 +311,66 @@ class State {
    * the first problem, which is enough to rule a slot out; a list of clashes
    * must not let one problem hide another.
    */
-  problems(section: Section, slot: Slot, session: number): string[] {
-    const out: string[] = [];
+  problems(section: Section, slot: Slot, session: number): Problem[] {
+    const out: Problem[] = [];
+    const add = (kind: ClashKind, why: string, others: Iterable<Placement> = []) =>
+      out.push({ kind, why, others: [...others] });
     const fixed = section.fixed?.[session];
-    if (fixed && (fixed.day !== slot.day || fixed.period !== slot.period)) out.push(WHY.fixed);
+    if (fixed && (fixed.day !== slot.day || fixed.period !== slot.period)) add("time", WHY.fixed);
     const span = this.spanPeriods(section, slot);
-    if (!span) return [...out, WHY.span];
-    if (this.input.onePaperSessionPerDay && (this.dayCount.get(`${section.id}|${slot.day}`) ?? 0) > 0)
-      out.push(WHY.sameDay);
-    const clashes = this.clash.get(section.id);
-    const same = new Set<string>(); // classes the same students are in
-    let short = false;
-    let itself = false;
-    for (const p of span) {
-      const here = (this.slotPlacements.get(`${slot.day}|${p}`) ?? []).map((o) => o.sectionId);
-      if (here.includes(section.id)) itself = true;
-      here.forEach((id) => {
-        if (id !== section.id && clashes?.has(id)) same.add(this.sectionById.get(id)!.label);
-      });
-      const sharing = here.filter((id) => this.staff.linked(id, section.id));
-      if (!this.staff.enough([section.id, ...sharing], slot.day, p)) short = true;
+    if (!span) {
+      add("time", WHY.span);
+      return out;
     }
-    if (itself) out.push(WHY.itself);
-    if (same.size > 0) out.push(`the same students may also be in “${[...same].join("”, “")}”`);
-    if (short) out.push(WHY.staff);
+    const today = this.placements.filter((p) => p.day === slot.day);
+    if (this.input.onePaperSessionPerDay && (this.dayCount.get(`${section.id}|${slot.day}`) ?? 0) > 0)
+      add("time", WHY.sameDay, today.filter((p) => p.sectionId === section.id));
+    const clashes = this.clash.get(section.id);
+    const itself = new Set<Placement>();
+    const same = new Set<Placement>(); // classes the same students are in
+    const short = new Set<Placement>(); // classes competing for too few teachers
+    let noStaff = false;
+    for (const p of span) {
+      const here = this.slotPlacements.get(`${slot.day}|${p}`) ?? [];
+      here.forEach((o) => {
+        if (o.sectionId === section.id) itself.add(o);
+        else if (clashes?.has(o.sectionId)) same.add(o);
+      });
+      const sharing = here.filter((o) => this.staff.linked(o.sectionId, section.id));
+      if (this.staff.enough([section.id, ...sharing.map((o) => o.sectionId)], slot.day, p)) continue;
+      noStaff = true;
+      sharing.forEach((o) => short.add(o));
+    }
+    if (itself.size > 0) add("students", WHY.itself, itself);
+    if (same.size > 0) {
+      const labels = new Set([...same].map((o) => this.sectionById.get(o.sectionId)!.label));
+      add("students", `the same students may also be in “${[...labels].join("”, “")}”`, same);
+    }
+
+    // a named teacher's own trouble says more than the department's as a whole
+    const named = this.teachersOf(keyOf({ sectionId: section.id, session })).flatMap((t) => {
+      const problem = this.teacherProblem(t, slot.day, span);
+      return problem ? [{ ...problem, t }] : [];
+    });
+    named.forEach(({ t, why, others }) => {
+      const { initials, maxPerDay, maxInRow } = this.input.staff.teachers[t];
+      const names = others.map((o) => this.sectionById.get(o.sectionId)!.label).join("”, “");
+      const text =
+        why === WHY.teacherBusy
+          ? `${initials} is also teaching “${names}” then`
+          : why === WHY.teacherAway
+            ? `${initials} is off or unavailable then`
+            : why === WHY.teacherDay
+              ? `${initials} would have more than ${maxPerDay} classes that day`
+              : `${initials} would have more than ${maxInRow} classes in a row`;
+      add("teacher", text, others);
+    });
+    const colleagues = () => today.filter((o) => this.staff.sameTeachers(o.sectionId, section.id));
+    if (noStaff && !named.some((n) => n.why === WHY.teacherBusy)) add("teacher", WHY.staff, short);
     const cap = this.staff.dayCap(section.id, slot.day);
-    if (cap !== Infinity && this.staffDay(section, slot.day).length >= cap) out.push(WHY.dayLimit);
-    if (this.tooManyInRow(section, slot.day, span)) out.push(WHY.inRow);
+    if (cap !== Infinity && this.staffDay(section, slot.day).length >= cap) add("teacher", WHY.dayLimit, colleagues());
+    if (this.tooManyInRow(section, slot.day, span) && !named.some((n) => n.why === WHY.teacherRow))
+      add("teacher", WHY.inRow, colleagues());
     return out;
   }
 
@@ -353,6 +441,23 @@ class State {
       for (const p of span)
         for (const other of this.slotPlacements.get(`${slot.day}|${p}`) ?? [])
           if (other.sectionId === section.id || clashes?.has(other.sectionId)) push(other);
+    }
+
+    // the teachers allotted to it have to be free as well
+    const teaching = new Set<number>();
+    for (const section of unit) {
+      const span = this.spanPeriods(section, slot)!;
+      for (const t of this.teachersOf(keyOf({ sectionId: section.id, session }))) {
+        if (teaching.has(t)) return null; // cannot take two classes that meet together
+        teaching.add(t);
+        for (;;) {
+          const problem = this.teacherProblem(t, slot.day, span, eject);
+          if (!problem) break;
+          if (problem.others.length === 0) return null;
+          if (problem.why === WHY.teacherBusy) problem.others.forEach(push);
+          else push(cheapest(problem.others)[0]);
+        }
+      }
     }
 
     for (const section of unit) {
@@ -439,22 +544,32 @@ class State {
   }
 
   place(section: Section, session: number, slot: Slot, room: string) {
-    const pl: Placement = { sectionId: section.id, session, day: slot.day, period: slot.period, room };
-    const span = this.spanPeriods(section, slot)!;
-    this.addLoad(section, slot.day, span, 1);
+    return this.putBack({ sectionId: section.id, session, day: slot.day, period: slot.period, room });
+  }
+
+  /** Put a removed class back where it was: the very same object, so references to it stay good. */
+  putBack(pl: Placement): Placement {
+    const section = this.sectionById.get(pl.sectionId)!;
+    const span = this.spanPeriods(section, pl)!;
+    this.addLoad(section, pl.day, span, 1);
     span.forEach((p) => {
-      this.roomBusy.set(`${slot.day}|${p}|${room}`, pl);
-      const key = `${slot.day}|${p}`;
+      this.roomBusy.set(`${pl.day}|${p}|${pl.room}`, pl);
+      const key = `${pl.day}|${p}`;
       const list = this.slotPlacements.get(key);
       if (list) list.push(pl);
       else this.slotPlacements.set(key, [pl]);
-      const dk = `${this.dept(section)}|${slot.day}|${p}`;
+      const dk = `${this.dept(section)}|${pl.day}|${p}`;
       this.deptCount.set(dk, (this.deptCount.get(dk) ?? 0) + 1);
     });
-    const dc = `${section.id}|${slot.day}`;
+    const dc = `${section.id}|${pl.day}`;
     this.dayCount.set(dc, (this.dayCount.get(dc) ?? 0) + 1);
     this.placed.set(keyOf(pl), pl);
     this.placements.push(pl);
+    for (const t of this.teachersOf(keyOf(pl))) {
+      const list = this.teacherDays.get(`${t}|${pl.day}`);
+      if (list) list.push(pl);
+      else this.teacherDays.set(`${t}|${pl.day}`, [pl]);
+    }
     return pl;
   }
 
@@ -463,11 +578,16 @@ class State {
     const span = this.spanPeriods(section, { day: pl.day, period: pl.period })!;
     this.addLoad(section, pl.day, span, -1);
     span.forEach((p) => {
-      const rk = `${pl.day}|${p}|${pl.room}`;
-      if (this.roomBusy.get(rk) === pl) this.roomBusy.delete(rk);
       const list = this.slotPlacements.get(`${pl.day}|${p}`) ?? [];
       const idx = list.indexOf(pl);
       if (idx >= 0) list.splice(idx, 1);
+      const rk = `${pl.day}|${p}|${pl.room}`;
+      if (this.roomBusy.get(rk) === pl) {
+        // on a board with clashes, someone else may still be in there
+        const left = list.find((o) => o.room === pl.room);
+        if (left) this.roomBusy.set(rk, left);
+        else this.roomBusy.delete(rk);
+      }
       const dk = `${this.dept(section)}|${pl.day}|${p}`;
       this.deptCount.set(dk, (this.deptCount.get(dk) ?? 1) - 1);
     });
@@ -475,6 +595,10 @@ class State {
     this.dayCount.set(dc, (this.dayCount.get(dc) ?? 1) - 1);
     if (this.placed.get(keyOf(pl)) === pl) this.placed.delete(keyOf(pl));
     this.placements.splice(this.placements.lastIndexOf(pl), 1);
+    for (const t of this.teachersOf(keyOf(pl))) {
+      const list = this.teacherDays.get(`${t}|${pl.day}`)!;
+      list.splice(list.indexOf(pl), 1);
+    }
   }
 
   /** Replace everything with an earlier arrangement. */
@@ -488,7 +612,7 @@ class State {
 
 // Keeps the score up to date as single classes move, so the polish step can try
 // a great many moves. softScore() uses it too: there is only one definition.
-class Comfort {
+export class Comfort {
   total = 0;
   private readonly dayIndex = new Map<string, number>();
   private readonly gridDays: number;
@@ -661,57 +785,57 @@ export function softScore(input: SolveInput, placements: Placement[]): number {
 
 /* ---------- verification (reused by the editor for live checks) ---------- */
 
-export function verify(input: SolveInput, placements: Placement[]): string[] {
-  const violations: string[] = [];
+/** Every broken rule on the board, in plain language. */
+export const verify = (input: SolveInput, placements: Placement[]): string[] =>
+  findClashes(input, placements).map((c) => c.text);
+
+export function findClashes(input: SolveInput, placements: Placement[]): Clash[] {
+  const violations: Clash[] = [];
+  const add = (kind: ClashKind, text: string, ...classes: Placement[]) =>
+    violations.push({ kind, text, keys: [...new Set(classes.map(keyOf))] });
   const clash = buildClashSets(input.sections);
   const state = new State(input, clash);
   const seen = new Set<string>();
   placements.forEach((pl) => {
     const section = state.sectionById.get(pl.sectionId);
     if (!section) {
-      violations.push(`Unknown section "${pl.sectionId}".`);
+      add("time", `Unknown section "${pl.sectionId}".`);
       return;
     }
     if (seen.has(keyOf(pl))) {
-      violations.push(`${section.label}: weekly class ${pl.session + 1} appears twice.`);
+      add("time", `${section.label}: weekly class ${pl.session + 1} appears twice.`);
       return;
     }
     seen.add(keyOf(pl));
     state
       .problems(section, { day: pl.day, period: pl.period }, pl.session)
-      .forEach((why) => violations.push(`${section.label} @ ${pl.day} P${pl.period}: ${why}.`));
+      .forEach(({ kind, why, others }) =>
+        add(kind, `${section.label} @ ${pl.day} P${pl.period}: ${why}.`, pl, ...others)
+      );
     const span = state.spanPeriods(section, { day: pl.day, period: pl.period });
     if (!span) return; // off the grid, so it takes nobody's place
     // now hold the placement to ITS room
     const at = `${pl.day} P${pl.period}`;
     const roomRow = input.rooms.find((r) => r.room === pl.room);
     if (!roomRow) {
-      violations.push(`${section.label} @ ${at}: room “${pl.room}” no longer exists.`);
+      add("room", `${section.label} @ ${at}: room “${pl.room}” no longer exists.`, pl);
     } else if (
       section.roomType &&
       normName(roomRow.type) !== normName(section.roomType)
     ) {
-      violations.push(
-        `${section.label} @ ${at}: needs a ${section.roomType} but is in “${pl.room}” (${roomRow.type}).`
-      );
+      add("room", `${section.label} @ ${at}: needs a ${section.roomType} but is in “${pl.room}” (${roomRow.type}).`, pl);
     } else if ((section.size ?? 0) > roomRow.capacity) {
-      violations.push(
-        `${section.label} @ ${at}: ${section.size} students in “${pl.room}” which seats ${roomRow.capacity}.`
-      );
+      add("room", `${section.label} @ ${at}: ${section.size} students in “${pl.room}” which seats ${roomRow.capacity}.`, pl);
     } else if (!roomOpenTo(roomRow, section.department)) {
-      violations.push(
-        `${section.label} @ ${at}: room “${pl.room}” is only for ${roomRow.homeDepartments!.join(", ")}.`
-      );
+      add("room", `${section.label} @ ${at}: room “${pl.room}” is only for ${roomRow.homeDepartments!.join(", ")}.`, pl);
     } else if (span.some((p) => state.isClosed(pl.room, pl.day, p))) {
-      violations.push(`${section.label} @ ${at}: room “${pl.room}” is not available then.`);
+      add("room", `${section.label} @ ${at}: room “${pl.room}” is not available then.`, pl);
     } else {
       const busyAt = span.find((p) => state.roomBusy.has(`${pl.day}|${p}|${pl.room}`));
       if (busyAt !== undefined) {
-        const otherId = state.roomBusy.get(`${pl.day}|${busyAt}|${pl.room}`)!.sectionId;
-        const other = state.sectionById.get(otherId);
-        violations.push(
-          `${section.label} @ ${at}: room “${pl.room}” is already taken by ${other?.label ?? otherId}.`
-        );
+        const other = state.roomBusy.get(`${pl.day}|${busyAt}|${pl.room}`)!;
+        const { label } = state.sectionById.get(other.sectionId)!;
+        add("room", `${section.label} @ ${at}: room “${pl.room}” is already taken by ${label}.`, pl, other);
       }
     }
     state.place(section, pl.session, { day: pl.day, period: pl.period }, pl.room);
@@ -728,8 +852,11 @@ export function verify(input: SolveInput, placements: Placement[]): string[] {
     );
     const apart = all.find((p) => p.day !== pl.day || p.period !== pl.period);
     if (apart)
-      violations.push(
-        `${section.label} @ ${pl.day} P${pl.period}: should meet at the same time as ${state.sectionById.get(apart.sectionId)!.label}, which is at ${apart.day} P${apart.period}.`
+      add(
+        "time",
+        `${section.label} @ ${pl.day} P${pl.period}: should meet at the same time as ${state.sectionById.get(apart.sectionId)!.label}, which is at ${apart.day} P${apart.period}.`,
+        pl,
+        apart
       );
   });
   return violations;
@@ -847,6 +974,17 @@ function explain(
       return `the teachers who can take it already have all the classes they may teach on ${target.day}`;
     case WHY.inRow:
       return `the teachers who can take it would have too many classes in a row on ${target.day}`;
+    case WHY.teacherAway:
+    case WHY.teacherBusy:
+    case WHY.teacherDay:
+    case WHY.teacherRow:
+      return (
+        state
+          .problems(section, target, session)
+          .filter((p) => p.kind === "teacher")
+          .map((p) => p.why)
+          .join(", and ") || fit.reason
+      );
     case WHY.staff: {
       const present = Math.min(...span.map((p) => state.staff.available(section.id, target.day, p)));
       return present === 0

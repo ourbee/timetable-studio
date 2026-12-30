@@ -45,7 +45,7 @@ export const STEPS: Step[] = [
     href: "/editor",
     short: "Edit",
     title: "Adjust by hand",
-    blurb: "Move, lock or re-room classes. Clashes are caught as you work.",
+    blurb: "Move, lock or re-room classes. Clashes are caught as you work, with ways to fix them.",
   },
   {
     href: "/assign",

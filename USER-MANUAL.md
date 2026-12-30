@@ -308,6 +308,9 @@ Shared classes are merged to save teachers, but only as far as your rooms and
 staff allow: if too many classes would need the one big hall, the app opens
 smaller parallel sections instead.
 
+If teachers are already filled in, tick **Keep the teachers already allotted**. Each
+class then stays with its teacher and is given a time when that teacher is free.
+
 The result is saved as your working **draft**. You can generate again at any
 time. Classes you have **locked** on the Edit page stay where they are, and if you
 have changed the timetable by hand, the app asks first and keeps the old one
@@ -342,6 +345,19 @@ Papers in the same **same-time group** move together, and a class with **fixed t
 
 A banner at the top always tells you whether the whole timetable is currently
 clash-free.
+
+**Fixing clashes.** Clashes are listed under Rooms, Teachers, Students and Times.
+
+- **Suggest a fix**, next to a clash, offers a few ways out: another room at the
+  same time, an exchange of rooms, a free time, two classes exchanging times, or
+  a colleague who is free. Each one says how many clashes it clears, and none of
+  them causes a new one. Click **Do this** to use it.
+- **Fix all by moving classes** clears everything it can in one go, moving as few
+  classes as it can. It never moves a locked class or changes a teacher. If you
+  do not like the result, click **Undo**.
+
+A teacher who is needed in two places at once counts as a clash here too, once
+initials are filled in on the Teachers page.
 
 **Saved versions.** You can save the current timetable as a named snapshot (for
 example "Before the Chemistry swap"), keep up to a dozen of them, load any one

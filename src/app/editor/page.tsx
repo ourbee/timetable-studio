@@ -10,26 +10,29 @@
 // Click a class chip to pick it up, click any cell to move it there. Every
 // attempted move is checked against the same hard rules the solver used, and
 // refusals are explained in plain language (tryMove). After every change the
-// whole timetable is re-verified (verify) so clash warnings are always live.
+// whole timetable is re-verified (findClashes) so clash warnings are always
+// live, and every clash comes with suggested ways out (suggest.ts).
 // Sessions can be locked against accidental moves, parked off the grid, and
 // the whole board can be saved as named versions and compared.
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type {
+  AssignmentsDoc,
   Placement,
   Section,
   SolveInput,
   TimetableDraft,
   TimetableVersion,
 } from "@/lib/solver/types";
-import type { MoveCheck } from "@/lib/solver/engine";
+import type { Clash, MoveCheck } from "@/lib/solver/engine";
 import { loadData, saveData } from "@/lib/client/api";
 import { Workspace, loadWorkspace } from "@/lib/client/workspace";
 import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
 import { BoardView, chipFor, entitiesOf, gridForView } from "@/lib/client/boardView";
 import TimetableGrid, { Orientation } from "@/components/TimetableGrid";
 import ViewPicker from "@/components/ViewPicker";
+import ClashList, { Idea } from "@/components/ClashList";
 import {
   ActionBar,
   Fold,
@@ -70,6 +73,7 @@ type Board = {
   placements: Placement[];
   unplaced: { sectionId: string; session: number }[];
   locks: Set<string>;
+  teachers: Record<string, string>;
 };
 
 export default function EditorPage() {
@@ -86,6 +90,8 @@ export default function EditorPage() {
   const [placements, setPlacements] = useState<Placement[]>([]);
   const [unplaced, setUnplaced] = useState<{ sectionId: string; session: number }[]>([]);
   const [locks, setLocks] = useState<Set<string>>(new Set());
+  // initials by weekly class, from the Teachers page; a suggestion may change them
+  const [teachers, setTeachers] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
   const [history, setHistory] = useState<Board[]>([]);
 
@@ -120,6 +126,7 @@ export default function EditorPage() {
     setPlacements(draft.placements);
     setUnplaced(draft.unplaced.map((u) => ({ sectionId: u.sectionId, session: u.session })));
     setLocks(new Set(draft.locks ?? []));
+    setTeachers((await loadData<AssignmentsDoc>("timetable:assignments"))?.teachers ?? {});
     setVersions((await loadData<TimetableVersion[]>("timetable:versions")) ?? []);
     setDirty(false);
     setHistory([]);
@@ -143,24 +150,25 @@ export default function EditorPage() {
   );
 
   const [input, setInput] = useState<SolveInput | null>(null);
-  const [violations, setViolations] = useState<string[]>([]);
+  const [violations, setViolations] = useState<Clash[]>([]);
+  const [fixing, setFixing] = useState("");
 
-  // buildEnvironment + verify come from lazily-imported solver modules
+  // buildEnvironment + findClashes come from lazily-imported solver modules
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       if (!work || sections.length === 0) return;
       const { buildEnvironment } = await import("@/lib/solver/plan");
-      const { verify } = await import("@/lib/solver/engine");
-      const inp = buildEnvironment(sections, work.data, work.grid, work.general);
+      const { findClashes } = await import("@/lib/solver/engine");
+      const inp = buildEnvironment(sections, work.data, work.grid, work.general, teachers);
       if (cancelled) return;
       setInput(inp);
-      setViolations(verify(inp, placements));
+      setViolations(findClashes(inp, placements));
     })();
     return () => {
       cancelled = true;
     };
-  }, [work, sections, placements]);
+  }, [work, sections, placements, teachers]);
 
   const entities = useMemo(
     () => entitiesOf(view, sections, placements),
@@ -216,7 +224,7 @@ export default function EditorPage() {
   /* ---------- actions ---------- */
 
   function remember() {
-    setHistory((h) => [...h.slice(-49), { placements, unplaced, locks }]);
+    setHistory((h) => [...h.slice(-49), { placements, unplaced, locks, teachers }]);
     setDirty(true);
   }
 
@@ -226,6 +234,7 @@ export default function EditorPage() {
     setPlacements(last.placements);
     setUnplaced(last.unplaced);
     setLocks(last.locks);
+    setTeachers(last.teachers);
     setHistory((h) => h.slice(0, -1));
     setSelected(null);
     setNotice({ kind: "info", text: "Last change undone." });
@@ -343,6 +352,53 @@ export default function EditorPage() {
     });
   }
 
+  async function suggest(clash: Clash): Promise<Idea[]> {
+    if (!input) return [];
+    const { describeFix, suggestFixes } = await import("@/lib/solver/suggest");
+    return suggestFixes(input, placements, clash, locks).map((s) => ({ ...s, text: describeFix(s, sections, placements) }));
+  }
+
+  async function applyIdea(idea: Idea) {
+    const { applyMoves, applyTeachers } = await import("@/lib/solver/suggest");
+    remember();
+    setPlacements(applyMoves(placements, idea));
+    setTeachers(applyTeachers(teachers, idea));
+    setSelected(null);
+    setNotice({ kind: "ok", text: `Done. ${idea.text}.` });
+  }
+
+  async function fixEverything() {
+    if (!input) return;
+    setSelected(null);
+    setNotice(null);
+    setFixing("Working…");
+    try {
+      const { fixAll } = await import("@/lib/solver/suggest");
+      const { findClashes } = await import("@/lib/solver/engine");
+      const before = new Map(placements.map((p) => [keyOf(p), p]));
+      const next = await fixAll(input, placements, locks, (left) => setFixing(`Working… ${left} left`));
+      const old = (p: Placement) => before.get(keyOf(p))!;
+      const retimed = next.filter((p) => p.day !== old(p).day || p.period !== old(p).period).length;
+      const roomOnly =
+        next.filter((p) => p.day === old(p).day && p.period === old(p).period && p.room !== old(p).room).length;
+      const left = findClashes(input, next).length;
+      if (retimed + roomOnly > 0) {
+        remember();
+        setPlacements(next);
+      }
+      setNotice({
+        kind: left > 0 ? "info" : "ok",
+        text:
+          `${violations.length - left} of ${violations.length} clashes cleared: ` +
+          `${retimed} class${retimed === 1 ? "" : "es"} moved to another time, ${roomOnly} only changed room.` +
+          (left > 0 ? ` ${left} need a decision from you.` : "") +
+          " Press Save timetable to keep this, or Undo to go back.",
+      });
+    } finally {
+      setFixing("");
+    }
+  }
+
   async function saveDraft() {
     if (!meta || !input) return;
     setSaving(true);
@@ -359,7 +415,8 @@ export default function EditorPage() {
         locks: [...locks],
         dataStamp: meta.dataStamp,
       };
-      const r = await saveData("timetable:draft", draft);
+      const doc = await saveData("timetable:assignments", { teachers } satisfies AssignmentsDoc);
+      const r = doc.ok ? await saveData("timetable:draft", draft) : doc;
       if (r.ok) {
         setDirty(false);
         setNotice({ kind: "ok", text: "Timetable saved." });
@@ -533,6 +590,7 @@ export default function EditorPage() {
                   {selectedPlacement
                     ? ` · ${selectedPlacement.day} P${selectedPlacement.period}`
                     : " · not placed yet"}
+                  {teachers[selected] && ` · ${teachers[selected]}`}
                   {selectedSection.periodsPerSession > 1 && ` · ${selectedSection.periodsPerSession} periods long`}
                 </span>
               </span>
@@ -603,7 +661,13 @@ export default function EditorPage() {
               ? "Clashes on the board. This usually means the data changed after the timetable was made."
               : "Clashes on the board."}
           </p>
-          <FoldedList items={violations} />
+          <ClashList
+            clashes={violations}
+            busy={fixing}
+            onSuggest={suggest}
+            onApply={(idea) => void applyIdea(idea)}
+            onFixAll={() => void fixEverything()}
+          />
         </NoticeBox>
       )}
       {stale && (

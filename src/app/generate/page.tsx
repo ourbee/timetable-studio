@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { PlanResult } from "@/lib/solver/plan";
-import type { Placement, TimetableDraft, TimetableVersion } from "@/lib/solver/types";
+import type { AssignmentsDoc, Placement, TimetableDraft, TimetableVersion } from "@/lib/solver/types";
 import { loadData, saveData } from "@/lib/client/api";
 import { Workspace, loadWorkspace } from "@/lib/client/workspace";
 import { BoardView, chipFor, entitiesOf, gridForView } from "@/lib/client/boardView";
@@ -31,6 +31,8 @@ export default function GeneratePage() {
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [empty, setEmpty] = useState(false);
+  const [teachers, setTeachers] = useState<Record<string, string>>({});
+  const [keepTeachers, setKeepTeachers] = useState(true);
   const [view, setView] = useState<BoardView>("cohort");
   const [entity, setEntity] = useState("");
   const [orientation, setOrientation] = useState<Orientation>("days-across");
@@ -46,8 +48,21 @@ export default function GeneratePage() {
       setWork(w);
       setPlan(buildPlan(w.data, w.grid, w.general));
       setDraft(await loadData<TimetableDraft>("timetable:draft"));
+      setTeachers((await loadData<AssignmentsDoc>("timetable:assignments"))?.teachers ?? {});
+      setKeepTeachers(!w.general.deptsAllot); // they allot afresh once they have their slots
     })();
   }, []);
+
+  // teachers count only for classes that are still in the plan
+  const allotted = useMemo(
+    () =>
+      (plan?.sections ?? []).reduce(
+        (n, s) =>
+          n + Array.from({ length: s.sessionsPerWeek }, (_, i) => teachers[`${s.id}#${i}`]?.trim()).filter(Boolean).length,
+        0
+      ),
+    [plan, teachers]
+  );
 
   async function generate() {
     if (!plan || !work) return;
@@ -86,9 +101,13 @@ export default function GeneratePage() {
     setBusy("Solving…");
     try {
       const { solveInSteps } = await import("@/lib/solver/engine");
+      const { buildEnvironment } = await import("@/lib/solver/plan");
+      const input = keepTeachers
+        ? buildEnvironment(plan.sections, work.data, work.grid, work.general, teachers)
+        : plan.input;
       const fixed = (draft?.placements ?? []).filter((p) => locks.has(keyOf(p)));
       const result = await solveInSteps(
-        plan.input,
+        input,
         { restarts: RESTARTS, seed: Date.now() % 100000, fixed },
         setBusy
       );
@@ -113,9 +132,12 @@ export default function GeneratePage() {
       ];
       if (fixed.length > stillLocked.length)
         notes.push(`${fixed.length - stillLocked.length} locked class(es) no longer fit and were moved.`);
-      const teachers = await loadData<{ teachers?: Record<string, string> }>("timetable:assignments");
-      if (Object.keys(teachers?.teachers ?? {}).length > 0)
-        notes.push("Teacher initials were kept, but classes have moved — check the Teachers page.");
+      if (allotted > 0)
+        notes.push(
+          keepTeachers
+            ? "Every class kept its teacher, and is at a time when they are free."
+            : "Teacher initials were kept, but classes have moved — check the Teachers page."
+        );
       setMessage(notes.join(" "));
     } finally {
       setBusy("");
@@ -193,6 +215,19 @@ export default function GeneratePage() {
             {plan.semestersPlanned.length === 1 ? "" : "s"} {plan.semestersPlanned.join(", ") || "—"}
           </p>
         </div>
+        {allotted > 0 && (
+          <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={keepTeachers}
+              onChange={(e) => setKeepTeachers(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              Keep the teachers already allotted ({allotted} classes), and never need one in two places at once
+            </span>
+          </label>
+        )}
         {message && <p className="mt-3 text-sm text-slate-700">{message}</p>}
         {stale && !busy && (
           <Notice tone="warning">

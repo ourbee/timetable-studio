@@ -380,6 +380,12 @@ export default function AssignPage() {
       {errors.length > 0 && (
         <Notice tone="error">
           <FoldedList items={errors.map((i) => i.text)} />
+          <p className="mt-2">
+            <Link href="/editor" className="font-medium underline">
+              The Edit page
+            </Link>{" "}
+            suggests a fix for each clash: another time, or a colleague who is free. Save your changes here first.
+          </p>
         </Notice>
       )}
       {warnings.length > 0 && (
