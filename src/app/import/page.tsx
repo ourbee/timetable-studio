@@ -36,6 +36,7 @@ const SHEET_LABELS: Record<DatasetKey, string> = {
   teachers: "Teachers",
   enrolment: "Enrolment",
   rooms: "Rooms",
+  offerings: "Courses offered",
 };
 
 export default function ImportPage() {
@@ -129,6 +130,7 @@ export default function ImportPage() {
     setMessage("Saving…");
     try {
       for (const key of DATASET_KEYS) {
+        if (!pending[key]) continue; // an older workbook without this sheet
         const r = await saveData(`dataset:${key}`, pending[key]);
         if (!r.ok) {
           setMessage(`Could not save ${SHEET_LABELS[key]}: ${r.error}`);
@@ -223,8 +225,8 @@ export default function ImportPage() {
           <div>
             <h2 className="font-semibold">1 · Get the workbook</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Five sheets: Combinations, Papers, Teachers, Enrolment and Rooms. A READ&nbsp;ME sheet explains every
-              column.
+              Five sheets: Combinations, Papers, Teachers, Enrolment and Rooms, plus an optional one for the courses
+              each department offers. A READ&nbsp;ME sheet explains every column.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <button onClick={() => download("blank")} disabled={busy !== ""} className={btnSecondary}>
@@ -280,11 +282,11 @@ export default function ImportPage() {
           <p className="mt-1 text-sm text-slate-600">
             From <span className="font-medium">{pendingSource}</span>:
           </p>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-6">
             {DATASET_KEYS.map((key) => (
               <div key={key} className="rounded-lg bg-slate-50 px-3 py-2 text-center">
-                <div className="text-xl font-bold text-slate-800">{pending[key].length}</div>
-                <div className="text-xs text-slate-500">{SHEET_LABELS[key]} rows</div>
+                <div className="text-xl font-bold text-slate-800">{pending[key]?.length ?? "–"}</div>
+                <div className="text-xs text-slate-500">{SHEET_LABELS[key]} {pending[key] ? "rows" : "(kept as it is)"}</div>
               </div>
             ))}
           </div>
@@ -330,7 +332,7 @@ export default function ImportPage() {
         {!stored ? (
           <p className="mt-2 text-sm text-slate-500">Checking…</p>
         ) : (
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-6">
             {DATASET_KEYS.map((key) => (
               <div key={key} className="rounded-lg bg-slate-50 px-3 py-2 text-center">
                 <div className="text-xl font-bold text-slate-800">{stored[key].count}</div>

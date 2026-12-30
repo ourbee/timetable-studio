@@ -20,10 +20,15 @@ export function buildTimetablePdf(
     if (i > 0) doc.addPage("a4", "landscape");
     doc.setFontSize(14);
     doc.setFont("helvetica", "bold");
-    doc.text(t.title, 14, 14);
+    doc.text(t.title, 10, 12);
+    if (t.heading) {
+      doc.setFontSize(9);
+      doc.setFont("helvetica", "normal");
+      doc.text(t.heading, 10, 17);
+    }
 
     autoTable(doc, {
-      startY: 19,
+      startY: t.heading ? 20 : 16,
       head: [t.head],
       body: t.rows,
       theme: "grid",
@@ -40,7 +45,7 @@ export function buildTimetablePdf(
         halign: "center",
         valign: "middle",
       },
-      columnStyles: { 0: { fontStyle: "bold", cellWidth: 16 } },
+      columnStyles: { 0: { fontStyle: "bold", cellWidth: 20 } },
       margin: { left: 10, right: 10, top: 19, bottom: 10 },
     });
 

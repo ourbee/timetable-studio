@@ -22,6 +22,7 @@ import {
   ExportView,
   ViewKind,
   buildViewTable,
+  printHeading,
   flattenTable,
   listViews,
   unplacedLabels,
@@ -37,6 +38,7 @@ export default function ExportPage() {
   const [draft, setDraft] = useState<TimetableDraft | null>(null);
   const [assignments, setAssignments] = useState<AssignmentsDoc | null>(null);
   const [grid, setGrid] = useState<TimeGrid | null>(null);
+  const [heading, setHeading] = useState<string | undefined>();
   const [missingDraft, setMissingDraft] = useState(false);
   const [stale, setStale] = useState(false);
 
@@ -59,6 +61,7 @@ export default function ExportPage() {
       setAssignments(await loadData<AssignmentsDoc>("timetable:assignments"));
       const work = await loadWorkspace();
       setGrid(work.grid);
+      setHeading(printHeading(work.general));
       setStale(d.dataStamp !== undefined && d.dataStamp !== work.stamp);
       setSelected(new Set(listViews(d).map((v) => v.id))); // everything, by default
     })();
@@ -110,12 +113,10 @@ export default function ExportPage() {
     setBusy(format);
     setMessage("Preparing the file…");
     try {
-      const tables = chosen.map((v) =>
-        flattenTable(
-          buildViewTable(v, draft, assignments, grid, includeInitials),
-          orientation
-        )
-      );
+      const tables = chosen.map((v) => ({
+        ...flattenTable(buildViewTable(v, draft, assignments, grid, includeInitials), orientation),
+        heading,
+      }));
       const unplaced = chosen.some((v) => v.kind === "master")
         ? unplacedLabels(draft)
         : [];

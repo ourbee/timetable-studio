@@ -18,7 +18,9 @@ import {
   Datasets,
   DATASET_KEYS,
   TeacherRow,
+  GeneralSettings,
   TimeGrid,
+  defaultGeneralSettings,
   defaultTimeGrid,
   normName,
 } from "@/lib/model/types";
@@ -29,6 +31,7 @@ import type {
   TimetableDraft,
 } from "@/lib/solver/types";
 import { gridFor } from "@/lib/model/breaks";
+import { isAway, maxInRow, planningData, teachesDepartment, teachesPaper } from "@/lib/model/staffing";
 import { loadData, saveData } from "@/lib/client/api";
 import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
 import { ActionBar, FoldedList, Notice, Page, btnPrimary, card } from "@/components/ui";
@@ -60,7 +63,7 @@ export default function AssignPage() {
 
   const [dept, setDept] = useState("");
   const [assignments, setAssignments] = useState<Record<string, string>>({});
-  const [maxConsecutive, setMaxConsecutive] = useState(3);
+  const [general, setGeneral] = useState<GeneralSettings>(defaultGeneralSettings);
   const [orientation, setOrientation] = useState<Orientation>("days-across");
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -81,11 +84,12 @@ export default function AssignPage() {
       }
       const doc = await loadData<AssignmentsDoc>("timetable:assignments");
       setGrid(g);
-      setData(d);
+      const gen = (await loadData<GeneralSettings>("general")) ?? defaultGeneralSettings();
+      setGeneral(gen);
+      setData(planningData(d, gen));
       setDraft(dr);
       if (doc) {
         setAssignments(doc.teachers ?? {});
-        setMaxConsecutive(doc.maxConsecutive ?? 3);
       }
     })();
   }, []);
@@ -111,11 +115,16 @@ export default function AssignPage() {
     return m;
   }, [data]);
 
+  // the department's own teachers first, then those who also teach here
   const deptTeachers = useMemo(
     () =>
-      (data?.teachers ?? []).filter(
-        (t) => normName(t.department) === normName(shownDept)
-      ),
+      (data?.teachers ?? [])
+        .filter((t) => teachesDepartment(t, shownDept))
+        .sort(
+          (a, b) =>
+            Number(normName(b.department) === normName(shownDept)) -
+            Number(normName(a.department) === normName(shownDept))
+        ),
     [data, shownDept]
   );
 
@@ -151,6 +160,8 @@ export default function AssignPage() {
     // teacher → day → set of periods, plus what they teach there
     const busy = new Map<string, Map<string, Map<number, string>>>();
 
+    const subjects = new Map((data?.papers ?? []).map((p) => [normName(p.name), p.subject]));
+
     const placementByKey = new Map(
       (draft?.placements ?? []).map((p) => [keyOf(p), p])
     );
@@ -175,18 +186,31 @@ export default function AssignPage() {
           });
           return;
         }
-        if (normName(t.department) !== normName(section.department)) {
+        if (!teachesDepartment(t, section.department)) {
           issues.push({
             severity: "warning",
             keys: [key],
-            text: `${t.initials} belongs to ${t.department}, but “${section.label}” is a ${section.department} class.`,
+            text: `${t.initials} belongs to ${t.department}, but “${section.label}” is a ${section.department} class. If that is right, tick “Teaches other depts” for them under Data → Teachers.`,
+          });
+        } else if (!teachesPaper(t, section.paper, subjects.get(normName(section.paper)) ?? "")) {
+          issues.push({
+            severity: "warning",
+            keys: [key],
+            text: `“${section.paper}” is not among the papers ${t.initials} (${t.name}) can teach.`,
           });
         }
+        const away = isAway(t);
         if (normName(t.offDay) === normName(pl.day)) {
           issues.push({
             severity: "error",
             keys: [key],
             text: `${t.initials} (${t.name}) has ${t.offDay} off, but is given “${section.label}” on ${pl.day}.`,
+          });
+        } else if (Array.from({ length: section.periodsPerSession }, (_, k) => pl.period + k).some((p) => away(pl.day, p))) {
+          issues.push({
+            severity: "error",
+            keys: [key],
+            text: `${t.initials} (${t.name}) is not available on ${pl.day} P${pl.period}, but is given “${section.label}” then.`,
           });
         }
         weeklyCount.set(normName(t.initials), (weeklyCount.get(normName(t.initials)) ?? 0) + 1);
@@ -223,7 +247,15 @@ export default function AssignPage() {
           text: `${t.initials} (${t.name}) now has ${total} classes this week — above their maximum of ${t.maxPerWeek}.`,
         });
       }
+      const limit = maxInRow(t, general);
       days.forEach((periods, day) => {
+        const today = new Set(periods.values()).size; // a double period is one class
+        if (t.maxPerDay && today > t.maxPerDay)
+          issues.push({
+            severity: "error",
+            keys: [...new Set(periods.values())],
+            text: `${t.initials} (${t.name}) has ${today} classes on ${day}, above their limit of ${t.maxPerDay} a day.`,
+          });
         const sorted = [...periods.keys()].sort((a, b) => a - b);
         let run = 1;
         let longest = 1;
@@ -231,11 +263,11 @@ export default function AssignPage() {
           run = sorted[i] === sorted[i - 1] + 1 ? run + 1 : 1;
           longest = Math.max(longest, run);
         }
-        if (longest > maxConsecutive) {
+        if (longest > limit) {
           issues.push({
             severity: "warning",
             keys: [...new Set(periods.values())],
-            text: `${t.initials} (${t.name}) teaches ${longest} classes in a row on ${day} (your limit is ${maxConsecutive}).`,
+            text: `${t.initials} (${t.name}) teaches ${longest} classes in a row on ${day} (the limit is ${limit}).`,
           });
         }
       });
@@ -248,7 +280,7 @@ export default function AssignPage() {
       })
     );
     return { issues, issueByKey, weeklyCount };
-  }, [assignments, draft, sectionById, teacherByInitials, maxConsecutive]);
+  }, [assignments, data, draft, general, sectionById, teacherByInitials]);
 
   // progress for every department, shown in the picker
   const progress = useMemo(() => {
@@ -283,7 +315,6 @@ export default function AssignPage() {
         if (valid.has(k) && v.trim()) teachers[k] = v.trim();
       });
       const r = await saveData("timetable:assignments", {
-        maxConsecutive,
         teachers,
       } satisfies AssignmentsDoc);
       setMessage(r.ok ? "Assignments saved." : `Not saved: ${r.error}`);
@@ -317,6 +348,13 @@ export default function AssignPage() {
       title="Assign teachers"
       intro="Pick a department and type initials into each class. For a shared class, separate them with a comma. Problems show as you type."
     >
+      {general.deptsAllot && (
+        <Notice tone="info">
+          Departments allot their own teachers, so this page is optional. Give each department its timetable from{" "}
+          <Link href="/export" className="font-medium underline">Export</Link>, or type the initials here once they
+          have decided.
+        </Notice>
+      )}
       <ActionBar>
         <select
           aria-label="Department"
@@ -334,21 +372,6 @@ export default function AssignPage() {
           {saving ? "Saving…" : dirty ? "Save assignments" : "Saved ✓"}
         </button>
         <span className="ml-auto flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            Warn after
-            <input
-              type="number"
-              min={1}
-              max={8}
-              value={maxConsecutive}
-              onChange={(e) => {
-                setMaxConsecutive(Math.max(1, Number(e.target.value) || 1));
-                setDirty(true);
-              }}
-              className="w-14 rounded-lg border border-slate-300 px-2 py-1.5"
-            />
-            classes in a row
-          </label>
           <OrientationToggle value={orientation} onChange={setOrientation} />
         </span>
         {message && <span className="w-full text-sm text-slate-700">{message}</span>}
@@ -417,8 +440,8 @@ export default function AssignPage() {
       <section className={`${card} mt-4`}>
         <h2 className="text-lg font-semibold">{shownDept} teachers — weekly counts</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Each assigned class counts once (a double period is one class). CAS minimums
-          must be met; maximums must not be crossed.
+          Each assigned class counts once (a double period is one class), in every department. CAS
+          minimums must be met; maximums must not be crossed.
         </p>
         {deptTeachers.length === 0 ? (
           <p className="mt-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
@@ -456,7 +479,12 @@ export default function AssignPage() {
                   return (
                     <tr key={t.initials} className="border-b border-slate-100">
                       <td className="px-2 py-1.5 font-mono">{t.initials}</td>
-                      <td className="px-2 py-1.5">{t.name}</td>
+                      <td className="px-2 py-1.5">
+                        {t.name}
+                        {normName(t.department) !== normName(shownDept) && (
+                          <span className="text-slate-500"> ({t.department})</span>
+                        )}
+                      </td>
                       <td className="px-2 py-1.5">{t.offDay || "—"}</td>
                       <td className="px-2 py-1.5 text-right font-semibold">{n}</td>
                       <td className="px-2 py-1.5 text-right">{t.casMinPerWeek}</td>

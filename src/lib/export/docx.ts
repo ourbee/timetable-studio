@@ -77,6 +77,9 @@ export async function buildTimetableDocx(
       page: { size: { orientation: PageOrientation.LANDSCAPE } },
     },
     children: [
+      ...(t.heading
+        ? [new Paragraph({ children: [new TextRun({ text: t.heading, size: 20 })], spacing: { after: 80 } })]
+        : []),
       new Paragraph({
         children: [new TextRun({ text: t.title, bold: true, size: 32 })],
         spacing: { after: 200 },

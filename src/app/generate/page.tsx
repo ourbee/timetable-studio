@@ -252,7 +252,7 @@ export default function GeneratePage() {
             <p className="mt-2 text-xs text-slate-500">
               {view === "cohort" && "Two classes in one box are alternatives: each student attends one. "}
               Generated {new Date(draft.generatedAt).toLocaleString()} · comfort score {draft.softScore} (lower
-              means fewer gaps and steadier days).
+              means fewer gaps, steadier days and more classes in home rooms).
             </p>
           </section>
         </>

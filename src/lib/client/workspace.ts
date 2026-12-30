@@ -33,9 +33,27 @@ export async function loadWorkspace(): Promise<Workspace> {
     data: data as unknown as Datasets,
     grid,
     general,
-    stamp: fingerprint(JSON.stringify([grid, general, data])),
+    // these do not change where classes can go, so they do not make a timetable
+    // out of date
+    stamp: fingerprint(
+      JSON.stringify([
+        { ...grid, dayStart: undefined, shortBreaks: undefined },
+        { ...general, collegeName: undefined, startDate: undefined },
+        { ...data, offerings: undefined },
+      ], skipBlank)
+    ),
   };
 }
+
+// The columns added in version 1.2, left blank, mean the same as not being there
+// at all (data from before then), so blanks do not count as a change.
+const ADDED = new Set([
+  "maxGroup", "sameTime", "fixedTimes",
+  "multiDept", "otherDepartments", "papers", "unavailable", "maxPerDay", "maxInRow",
+  "homeDepartments", "homeOnly",
+]);
+const skipBlank = (key: string, value: unknown) =>
+  ADDED.has(key) && (!value || (Array.isArray(value) && value.length === 0)) ? undefined : value;
 
 // FNV-1a: enough to notice a change, not meant to be secure
 function fingerprint(text: string): string {

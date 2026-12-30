@@ -22,11 +22,20 @@ export type TimeGrid = {
   // semesters whose break differs from the college's: semester → period, or 0
   // for no break. Applies on every working day. Read it through breaks.ts.
   semesterBreaks?: Record<number, number>;
+  // for display and printouts only; read them through times.ts
+  dayStart?: string; // "09:30", when period 1 starts
+  shortBreaks?: { after: number; minutes: number }[]; // pauses between two periods
 };
 
 export type GeneralSettings = {
   semestersRunning: number[]; // e.g. [1,3,5,7] — solved together
   onePaperSessionPerDay: boolean; // hard rule by default, relaxable
+  maxInRow?: number; // most successive classes for a teacher; see DEFAULT_IN_ROW
+  avoidLongGaps?: boolean; // on unless switched off
+  deptsAllot?: boolean; // departments share out their own classes; see planningData
+  // for printouts only
+  collegeName?: string;
+  startDate?: string; // "2026-07-01"
 };
 
 export const DAY_NAMES = [
@@ -51,6 +60,8 @@ export function defaultTimeGrid(): TimeGrid {
   };
 }
 
+export const DEFAULT_IN_ROW = 4;
+
 export function defaultGeneralSettings(): GeneralSettings {
   return { semestersRunning: [1, 3, 5, 7], onePaperSessionPerDay: true };
 }
@@ -61,7 +72,8 @@ export function defaultGeneralSettings(): GeneralSettings {
 // major = "ALL" means the row applies to every major of that semester, except
 // those with their own row for the same component (see rowMajors in lookup.ts)
 // (typical for AEC / CVAC). options holds one subject name if fixed, or
-// several if the student chooses one of them.
+// several if the student chooses one of them. An option written "English +
+// History" is a pair: whoever chooses it takes both subjects.
 export type CombinationRow = {
   semester: number;
   major: string;
@@ -76,10 +88,15 @@ export type PaperRow = {
   department: string; // the department that teaches the paper
   subject: string; // must match the option text used in Combinations
   semester: number;
-  component: string; // base course type this paper serves: Major/Minor/IDC/AEC/CVAC…
+  // base course type this paper serves: Major/Minor/IDC/AEC/CVAC…, or several
+  // for a class shared by different groups ("Major + CC")
+  component: string;
   sessionsPerWeek: number;
   periodsPerSession: number; // 2 = double period / practical
   roomType: string; // "" = any lecture room
+  maxGroup?: number; // most students in one class, e.g. a lab batch; 0 = no limit
+  sameTime?: string; // papers with the same label meet at the same time
+  fixedTimes?: string; // "Mon 3, Wed 4": when its weekly classes must be
 };
 
 // The auto-generated display name of a paper without a custom title.
@@ -99,6 +116,12 @@ export type TeacherRow = {
   casMinPerWeek: number; // CAS-required minimum classes per week
   maxPerWeek: number;
   offDay: string; // weekly preparation day, "" = none
+  multiDept?: boolean; // also teaches in other departments
+  otherDepartments?: string[]; // which ones; empty = any
+  papers?: string[]; // papers or subjects they can teach; empty = all
+  unavailable?: string; // "Mon 1-3, Fri", besides the off-day
+  maxPerDay?: number; // 0 = no limit
+  maxInRow?: number; // most successive classes; 0 = the college's usual limit
 };
 
 // component + option empty  → the row is the major's TOTAL strength.
@@ -115,6 +138,17 @@ export type RoomRow = {
   room: string;
   capacity: number;
   type: string; // "Lecture" (default), "Lab", "Seminar", …
+  homeDepartments?: string[]; // departments that get this room first
+  homeOnly?: boolean; // true = nobody else may use it
+  unavailable?: string; // "Mon 1-3, Fri"
+};
+
+// What a department offers, and the least it must teach. Optional.
+export type OfferingRow = {
+  department: string;
+  component: string; // course type; "" or ALL = the department as a whole
+  semesters: string; // "1, 3"; "" = every semester
+  minPerWeek: number; // least classes a week; 0 = not stated
 };
 
 export type Datasets = {
@@ -123,6 +157,7 @@ export type Datasets = {
   teachers: TeacherRow[];
   enrolment: EnrolmentRow[];
   rooms: RoomRow[];
+  offerings?: OfferingRow[]; // missing in data saved before version 1.2
 };
 
 export const DATASET_KEYS = [
@@ -131,6 +166,7 @@ export const DATASET_KEYS = [
   "teachers",
   "enrolment",
   "rooms",
+  "offerings",
 ] as const;
 export type DatasetKey = (typeof DATASET_KEYS)[number];
 

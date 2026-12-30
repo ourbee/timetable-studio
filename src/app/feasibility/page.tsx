@@ -102,6 +102,7 @@ export default function FeasibilityPage() {
   ];
   const mustFix = found.filter((x) => x.severity === "error").map((x) => x.text);
   const watch = found.filter((x) => x.severity !== "error").map((x) => x.text);
+  const hasMinimums = report.departments.some((d) => d.required > 0);
   const count = (list: { verdict: Verdict }[]) => {
     const n = list.filter((x) => x.verdict !== "ok").length;
     return n === 0 ? `all ${list.length} fine` : `${n} of ${list.length} need a look`;
@@ -165,9 +166,9 @@ export default function FeasibilityPage() {
 
       <Fold title="Departments: classes needed, capacity and CAS" summary={count(report.departments)}>
         <p className="mt-1 text-sm text-slate-600">
-          Demand is a range: the low end assumes shared classes are merged wherever a room
-          allows; the high end gives every cohort its own class. CAS floor = the classes the
-          department&apos;s teachers must get in total.
+          Classes a week are the ones the app will schedule, with shared classes already merged or
+          split to suit your rooms. CAS floor = the classes the department&apos;s teachers must get in
+          total.
         </p>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-sm">
@@ -175,7 +176,11 @@ export default function FeasibilityPage() {
               <tr className="border-b border-slate-200 text-left text-slate-500">
                 <th className="py-1.5 pr-2">Department</th>
                 <th className="py-1.5 pr-2">Teachers</th>
-                <th className="py-1.5 pr-2">Demand/wk</th>
+                <th className="py-1.5 pr-2">Classes/wk</th>
+                {report.semestersChecked.map((s) => (
+                  <th key={s} className="py-1.5 pr-2 font-normal">Sem {s}</th>
+                ))}
+                {hasMinimums && <th className="py-1.5 pr-2">Needs at least</th>}
                 <th className="py-1.5 pr-2">CAS floor</th>
                 <th className="py-1.5 pr-2">Ceiling</th>
                 <th className="py-1.5 pr-2">Usable*</th>
@@ -186,10 +191,15 @@ export default function FeasibilityPage() {
               {report.departments.map((d, i) => (
                 <tr key={i} className="border-b border-slate-100 last:border-0">
                   <td className="py-1.5 pr-2 font-medium">{d.department}</td>
-                  <td className="py-1.5 pr-2">{d.teacherCount}</td>
                   <td className="py-1.5 pr-2">
-                    {d.demandMin === d.demandMax ? d.demandMin : `${d.demandMin}–${d.demandMax}`}
+                    {d.teacherCount}
+                    {d.helperCount > 0 && ` + ${d.helperCount} shared`}
                   </td>
+                  <td className="py-1.5 pr-2">{d.demand}</td>
+                  {report.semestersChecked.map((s) => (
+                    <td key={s} className="py-1.5 pr-2 text-slate-500">{d.bySemester[s] ?? "–"}</td>
+                  ))}
+                  {hasMinimums && <td className="py-1.5 pr-2">{d.required || "–"}</td>}
                   <td className="py-1.5 pr-2">{d.casFloor}</td>
                   <td className="py-1.5 pr-2">{d.ceiling}</td>
                   <td className="py-1.5 pr-2">{d.supplyBound}</td>
@@ -202,7 +212,8 @@ export default function FeasibilityPage() {
           </table>
         </div>
         <p className="mt-2 text-xs text-slate-400">
-          *Usable = weekly classes possible after subtracting each teacher&apos;s off-day.
+          *Usable = weekly classes possible after off-days, unavailable times and daily limits, with help from
+          teachers shared with other departments.
         </p>
       </Fold>
 
@@ -233,7 +244,7 @@ export default function FeasibilityPage() {
                 <tr key={i} className="border-b border-slate-100 last:border-0">
                   <td className="py-1.5 pr-2 font-medium">{r.department}</td>
                   <td className="py-1.5 pr-2">{r.teacherCount}</td>
-                  <td className="py-1.5 pr-2">{r.demandMin}</td>
+                  <td className="py-1.5 pr-2">{r.demand}</td>
                   <td className="py-1.5 pr-2">{r.shortfall}</td>
                   <td className="py-1.5 pr-2">{r.proportionalExtra}</td>
                   <td className="py-1.5 pr-2">{r.finalExtra}</td>

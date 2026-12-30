@@ -10,7 +10,8 @@
 // orientation: days across the top (periods as rows) or days down the
 // side (periods as columns).
 
-import { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { periodTime, shortBreakAfter } from "@/lib/model/times";
 import { TimeGrid } from "@/lib/model/types";
 
 export type Orientation = "days-across" | "days-down";
@@ -77,6 +78,13 @@ export default function TimetableGrid<T>({
   const maxPeriods = Math.max(0, ...days.map((d) => d.periods));
   const periods = Array.from({ length: maxPeriods }, (_, i) => i + 1);
 
+  const clock = (p: number) => {
+    const time = periodTime(grid, p);
+    return time && <span className="block whitespace-nowrap text-[10px] font-normal text-slate-500">{time}</span>;
+  };
+  const pauseAfter = (p: number) => (p < maxPeriods ? shortBreakAfter(grid, p) : null);
+  const pauseCls = "border border-slate-200 bg-amber-50/60 px-1 py-0.5 text-center text-[10px] text-amber-700";
+
   const headCls =
     "border border-slate-200 bg-slate-50 px-2 py-1.5 text-slate-700";
   const stubCls =
@@ -125,10 +133,22 @@ export default function TimetableGrid<T>({
             </thead>
             <tbody>
               {periods.map((p) => (
-                <tr key={p}>
-                  <td className={stubCls}>P{p}</td>
-                  {days.map((d) => cell(d, p))}
-                </tr>
+                <Fragment key={p}>
+                  <tr>
+                    <td className={stubCls}>
+                      P{p}
+                      {clock(p)}
+                    </td>
+                    {days.map((d) => cell(d, p))}
+                  </tr>
+                  {pauseAfter(p) && (
+                    <tr>
+                      <td colSpan={days.length + 1} className={pauseCls}>
+                        Short break · {pauseAfter(p)}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               ))}
             </tbody>
           </>
@@ -138,9 +158,18 @@ export default function TimetableGrid<T>({
               <tr>
                 <th className={stubCls}>Day</th>
                 {periods.map((p) => (
-                  <th key={p} className={headCls}>
-                    P{p}
-                  </th>
+                  <Fragment key={p}>
+                    <th className={headCls}>
+                      P{p}
+                      {clock(p)}
+                    </th>
+                    {pauseAfter(p) && (
+                      <th className={pauseCls}>
+                        Break
+                        <span className="block font-normal">{pauseAfter(p)}</span>
+                      </th>
+                    )}
+                  </Fragment>
                 ))}
               </tr>
             </thead>
@@ -148,7 +177,12 @@ export default function TimetableGrid<T>({
               {days.map((d) => (
                 <tr key={d.name}>
                   <td className={stubCls}>{d.name}</td>
-                  {periods.map((p) => cell(d, p))}
+                  {periods.map((p) => (
+                    <Fragment key={p}>
+                      {cell(d, p)}
+                      {pauseAfter(p) && <td className={pauseCls} />}
+                    </Fragment>
+                  ))}
                 </tr>
               ))}
             </tbody>

@@ -39,14 +39,14 @@ export async function buildTimetableWorkbook(
 
     const title = ws.addRow([t.title]);
     title.font = { bold: true, size: 14 };
-    ws.addRow([]);
+    ws.addRow(t.heading ? [t.heading] : []);
 
     const head = ws.addRow(t.head);
     head.font = { bold: true, color: { argb: "FFFFFFFF" } };
     head.eachCell((c) => {
       c.fill = HEADER_FILL;
       c.border = BORDER;
-      c.alignment = { vertical: "middle", horizontal: "center" };
+      c.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
     });
 
     t.rows.forEach((r) => {

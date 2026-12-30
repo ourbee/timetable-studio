@@ -10,15 +10,17 @@
 
 import { useEffect, useState } from "react";
 import {
+  DEFAULT_IN_ROW,
   GeneralSettings,
   TimeGrid,
   defaultGeneralSettings,
   defaultTimeGrid,
 } from "@/lib/model/types";
 import { suggestedBreak } from "@/lib/model/breaks";
+import { periodTime, shortBreakAfter } from "@/lib/model/times";
 import { loadData, saveData } from "@/lib/client/api";
 import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
-import { ActionBar, Page, btnPrimary, card } from "@/components/ui";
+import { ActionBar, Page, btnPrimary, btnSecondary, card } from "@/components/ui";
 
 const ALL_SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -91,6 +93,7 @@ export default function SettingsPage() {
       )
     );
     const vary = Object.keys(own).length > 0;
+    const shortBreaks = (grid!.shortBreaks ?? []).filter((b) => b.minutes > 0 && b.after < longestDay);
     const cleaned: TimeGrid = {
       ...grid!,
       days: grid!.days.map((d) => ({
@@ -100,6 +103,8 @@ export default function SettingsPage() {
           : [],
       })),
       semesterBreaks: vary ? own : undefined,
+      dayStart: grid!.dayStart || undefined,
+      shortBreaks: shortBreaks.length > 0 ? shortBreaks : undefined,
     };
     const r1 = await saveData("time_grid", cleaned);
     const r2 = await saveData("general", general);
@@ -255,6 +260,88 @@ export default function SettingsPage() {
       </section>
 
       <section className={`${card} mt-4`}>
+        <h2 className="text-lg font-semibold">Clock times</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Optional. Give the start of the day and every period shows its time, on screen and in print.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-6 text-sm text-slate-700">
+          <label className="flex items-center gap-2">
+            Period 1 starts at
+            <input
+              type="time"
+              value={grid.dayStart ?? ""}
+              onChange={(e) => setGrid({ ...grid, dayStart: e.target.value || undefined })}
+              className="rounded-md border border-slate-300 px-2 py-1 text-sm"
+            />
+          </label>
+          <button
+            onClick={() =>
+              setGrid({
+                ...grid,
+                shortBreaks: [...(grid.shortBreaks ?? []), { after: Math.ceil(longestDay / 2), minutes: 15 }],
+              })
+            }
+            className={btnSecondary}
+          >
+            + Add a short break
+          </button>
+        </div>
+        {(grid.shortBreaks ?? []).map((b, i) => {
+          const change = (patch: Partial<typeof b>) =>
+            setGrid({
+              ...grid,
+              shortBreaks: grid.shortBreaks!.map((x, j) => (j === i ? { ...x, ...patch } : x)),
+            });
+          return (
+            <div key={i} className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+              <input
+                type="number"
+                aria-label="Length of the short break in minutes"
+                min={5}
+                max={60}
+                step={5}
+                value={b.minutes}
+                onChange={(e) => change({ minutes: Math.max(0, Math.min(60, Number(e.target.value) || 0)) })}
+                className="w-16 rounded-md border border-slate-300 px-2 py-1"
+              />
+              minutes after
+              <select
+                aria-label="Short break after"
+                value={b.after}
+                onChange={(e) => change({ after: Number(e.target.value) })}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1"
+              >
+                {Array.from({ length: Math.max(longestDay - 1, b.after) }, (_, k) => (
+                  <option key={k} value={k + 1}>
+                    period {k + 1}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={() => {
+                  const left = grid.shortBreaks!.filter((_, j) => j !== i);
+                  setGrid({ ...grid, shortBreaks: left.length > 0 ? left : undefined });
+                }}
+                className="rounded px-2 py-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
+              >
+                Remove
+              </button>
+            </div>
+          );
+        })}
+        {grid.dayStart && (
+          <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+            {Array.from({ length: longestDay }, (_, k) => k + 1)
+              .map((p) => {
+                const pause = p < longestDay && shortBreakAfter(grid, p);
+                return `P${p} ${periodTime(grid, p)}${pause ? ` · break ${pause}` : ""}`;
+              })
+              .join(" · ")}
+          </p>
+        )}
+      </section>
+
+      <section className={`${card} mt-4`}>
         <h2 className="text-lg font-semibold">Semesters running together</h2>
         <p className="mt-1 text-sm text-slate-600">
           Tick every semester currently in session — they share teachers and rooms, so
@@ -303,6 +390,75 @@ export default function SettingsPage() {
             same paper twice in a day.
           </span>
         </label>
+        <label className="mt-3 flex items-start gap-3 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={general.avoidLongGaps ?? true}
+            onChange={(e) => setGeneral({ ...general, avoidLongGaps: e.target.checked ? undefined : false })}
+            className="mt-0.5 h-4 w-4 accent-indigo-600"
+          />
+          <span>
+            <span className="font-medium">Avoid long gaps in a student&rsquo;s day.</span>{" "}
+            Tries hard not to leave students waiting several periods between two classes, whichever Minor,
+            IDC or other option they chose. Short gaps are always kept few.
+          </span>
+        </label>
+        <label className="mt-3 flex items-start gap-3 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={general.deptsAllot ?? false}
+            onChange={(e) => setGeneral({ ...general, deptsAllot: e.target.checked || undefined })}
+            className="mt-0.5 h-4 w-4 accent-indigo-600"
+          />
+          <span>
+            <span className="font-medium">Departments allot their own teachers.</span>{" "}
+            The app gives classes to departments and stops there. It still keeps students, rooms and departments
+            free of clashes, and checks each department&rsquo;s minimum classes and CAS minimums. It ignores who
+            teaches which paper, and daily and in-a-row limits.
+          </span>
+        </label>
+        {!general.deptsAllot && (
+          <label className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+            <span className="font-medium">A teacher takes at most</span>
+            <input
+              type="number"
+              min={1}
+              max={12}
+              value={general.maxInRow ?? DEFAULT_IN_ROW}
+              onChange={(e) => {
+                const n = Math.max(1, Math.min(12, Number(e.target.value) || 1));
+                setGeneral({ ...general, maxInRow: n === DEFAULT_IN_ROW ? undefined : n });
+              }}
+              className="w-16 rounded-md border border-slate-300 px-2 py-1"
+            />
+            <span className="font-medium">classes in a row.</span> Set exceptions for single teachers under Data → Teachers.
+          </label>
+        )}
+      </section>
+
+      <section className={`${card} mt-4`}>
+        <h2 className="text-lg font-semibold">On printouts</h2>
+        <p className="mt-1 text-sm text-slate-600">Optional. Shown at the top of every exported timetable.</p>
+        <div className="mt-3 flex flex-wrap gap-6 text-sm text-slate-700">
+          <label className="flex items-center gap-2">
+            College name
+            <input
+              type="text"
+              value={general.collegeName ?? ""}
+              onChange={(e) => setGeneral({ ...general, collegeName: e.target.value || undefined })}
+              className="w-72 rounded-md border border-slate-300 px-2 py-1"
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            In effect from
+            <input
+              type="date"
+              value={general.startDate ?? ""}
+              onChange={(e) => setGeneral({ ...general, startDate: e.target.value || undefined })}
+              className="rounded-md border border-slate-300 px-2 py-1"
+            />
+          </label>
+        </div>
       </section>
 
     </Page>

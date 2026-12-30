@@ -11,12 +11,26 @@ import { Datasets, PaperRow, TimeGrid, defaultTimeGrid } from "@/lib/model/types
 import { breaksOn, gridFor } from "@/lib/model/breaks";
 import { buildViewTable, flattenTable, listViews } from "@/lib/export/views";
 import { buildPlan, sectionsClash } from "@/lib/solver/plan";
-import { moveTargets, softScore, solve, tryMove, verify } from "@/lib/solver/engine";
+import { parseTimes, periodTime, shortBreakAfter } from "@/lib/model/times";
+import { parseWorkbook } from "@/lib/xlsx/parse";
+import { buildTemplateWorkbook } from "@/lib/xlsx/template";
+import ExcelJS from "exceljs";
+import { gapCost, moveTargets, softScore, solve, tryMove, verify } from "@/lib/solver/engine";
 import type { SolveInput, SolveResult } from "@/lib/solver/types";
 
 const grid: TimeGrid = defaultTimeGrid();
 const general = { semestersRunning: [1], onePaperSessionPerDay: true };
 let failed = 0;
+const later: (() => Promise<void>)[] = [];
+function testAsync(name: string, run: () => Promise<void>) {
+  later.push(async () => {
+    let error: unknown;
+    await run().catch((e) => (error = e));
+    test(name, () => {
+      if (error) throw error;
+    });
+  });
+}
 function test(name: string, run: () => void) {
   try {
     run();
@@ -152,7 +166,8 @@ test("spacing and capitals in department names do not matter", () => {
   const plan = buildPlan(data, grid, general);
   const [a] = plan.sections;
   const twin = { ...a, id: "twin", claims: a.claims.map((c) => ({ ...c, major: "Other" })) };
-  const input = { ...plan.input, sections: [a, twin] };
+  const { teachers, eligible } = plan.input.staff;
+  const input = { ...plan.input, sections: [a, twin], staff: { teachers, eligible: { ...eligible, twin: eligible[a.id] } } };
   const at = { day: "Monday", period: 1 };
   const move = tryMove(input, [{ sectionId: a.id, session: 0, ...at, room: "R1" }], { sectionId: "twin", session: 0 }, at);
   assert.equal(move.ok, false); // the only teacher is already busy
@@ -300,5 +315,320 @@ test("classes already in a new break stay visible on exports", () => {
   assert.equal(lines.length, r.placements.length);
 });
 
+/* ---------- the data items added in version 1.2 ---------- */
+
+const solved = (data: Datasets, g: TimeGrid = grid, gen: Parameters<typeof buildPlan>[2] = general) => {
+  const plan = buildPlan(data, g, gen);
+  const r = solve(plan.input, { seed: 1 });
+  assert.deepEqual(verify(plan.input, r.placements), []);
+  everySessionAccountedFor(plan.input, r);
+  const paperOf = new Map(plan.sections.map((x) => [x.id, x.paper]));
+  const at = (name: string) =>
+    r.placements.filter((p) => paperOf.get(p.sectionId) === name).map((p) => `${p.day} ${p.period}`).sort();
+  return { plan, r, at };
+};
+// departments A and B, each with its own major, paper and (unless said) teacher
+const teacher = (initials: string, department: string, over = {}) => ({
+  initials, name: initials, department, rank: "", casMinPerWeek: 0, maxPerWeek: 30, offDay: "", ...over,
+});
+const twoDepts = (over: Partial<Datasets> = {}): Datasets => ({
+  combinations: ["A", "B"].map((m) => ({ semester: 1, major: m, component: "Major", compulsory: true, options: [m] })),
+  papers: ["A", "B"].map((x) => paper({ name: x, department: x, subject: x, sessionsPerWeek: 6 })),
+  teachers: [teacher("TA", "A"), teacher("TB", "B")],
+  enrolment: [],
+  rooms: ["R1", "R2", "R3"].map((room) => ({ room, capacity: 50, type: "Lecture" })),
+  ...over,
+});
+
+test("times are read the way people write them", () => {
+  const read = (t: string) => parseTimes(t).times.map((x) => `${x.day.slice(0, 3)}${x.period ?? "*"}`).join(" ");
+  assert.equal(read("Mon 1-3, Wed 5; fri"), "Mon1 Mon2 Mon3 Wed5 Fri*");
+  assert.equal(read("Monday P2, 4, tues p3 – p4"), "Mon2 Mon4 Tue3 Tue4");
+  assert.deepEqual(parseTimes("Mon 1, someday 3, 7-2").bad, ["someday 3", "7-2"]);
+  assert.deepEqual(parseTimes("3").bad, ["3"]);
+  assert.deepEqual(parseTimes(undefined), { times: [], bad: [] });
+});
+
+test("clock times follow the start of the day and the short breaks", () => {
+  const g: TimeGrid = { ...grid, periodMinutes: 45, dayStart: "09:30", shortBreaks: [{ after: 5, minutes: 15 }] };
+  assert.deepEqual([1, 4, 5, 6].map((p) => periodTime(g, p)), ["9:30–10:15", "11:45–12:30", "12:30–1:15", "1:30–2:15"]);
+  assert.equal(shortBreakAfter(g, 5), "1:15–1:30");
+  assert.equal(periodTime(grid, 1), "");
+  const plan = buildPlan(sampleDatasets(), g, general);
+  const r = solve(plan.input, { seed: 1 });
+  const draft = { generatedAt: "", sections: plan.sections, placements: r.placements, unplaced: [], softScore: 0, planWarnings: [] };
+  const table = buildViewTable(listViews(draft)[0], draft, null, g, false);
+  for (const way of ["days-across", "days-down"] as const) {
+    const t = flattenTable(table, way);
+    const labels = way === "days-across" ? t.rows.map((x) => x[0]) : t.head.slice(1);
+    assert.deepEqual(labels.slice(4, 7), ["P5\n12:30–1:15", "1:15–1:30", "P6\n1:30–2:15"]);
+    t.rows.forEach((x) => assert.equal(x.length, t.head.length));
+  }
+});
+
+test("a department gets its home room first, and others may use it when free", () => {
+  const rooms = [
+    { room: "R1", capacity: 50, type: "Lecture" },
+    { room: "R2", capacity: 50, type: "Lecture", homeDepartments: ["b"] },
+  ];
+  const roomsOf = (data: Datasets, name: string) => {
+    const { plan, r } = solved(data);
+    const ids = new Set(plan.sections.filter((x) => x.paper === name).map((x) => x.id));
+    return new Set(r.placements.filter((p) => ids.has(p.sectionId)).map((p) => p.room));
+  };
+  assert.deepEqual([...roomsOf(twoDepts({ rooms }), "B")], ["R2"]);
+  assert.deepEqual([...roomsOf(twoDepts({ rooms }), "A")], ["R1"]);
+  assert.deepEqual([...roomsOf(twoDepts({ rooms: [rooms[1]] }), "A")], ["R2"]); // open to others
+  const shut = buildPlan(twoDepts({ rooms: [{ ...rooms[1], homeOnly: true }] }), grid, general);
+  assert.deepEqual(shut.sections.map((x) => x.paper), ["B"]);
+  assert.ok(shut.warnings.some((w) => w.includes('Skipped "A"')));
+});
+
+test("rooms and teachers are left alone when they are unavailable", () => {
+  const { at } = solved(twoDepts({
+    rooms: [{ room: "R1", capacity: 50, type: "Lecture", unavailable: "Mon, Tue 1-4" }],
+    teachers: [teacher("TA", "A", { unavailable: "Wed 1-6" }), teacher("TB", "B", { offDay: "Friday" })],
+  }), grid, { ...general, onePaperSessionPerDay: false });
+  const all = [...at("A"), ...at("B")];
+  assert.equal(all.length, 12);
+  assert.ok(all.every((t) => !t.startsWith("Monday") && !/^Tuesday [1-4]$/.test(t)));
+  assert.ok(at("A").every((t) => !/^Wednesday [1-6]$/.test(t)));
+  assert.ok(at("B").every((t) => !t.startsWith("Friday")));
+});
+
+test("a teacher of two departments is never needed twice at once", () => {
+  const shared = (over: object) => twoDepts({ teachers: [teacher("T", "A", { multiDept: true, ...over })] });
+  for (const otherDepartments of [["B"], []]) {
+    const data = shared({ otherDepartments });
+    data.teachers.push(teacher("Z", "Elsewhere")); // must not help
+    const { at } = solved(data);
+    if (otherDepartments.length > 0) assert.equal(new Set([...at("A"), ...at("B")]).size, 12);
+  }
+  // two sharing teachers can cover two classes at once, but not three
+  const three = twoDepts({
+    teachers: [teacher("T", "A", { multiDept: true }), teacher("U", "B", { multiDept: true })],
+  });
+  const plan = buildPlan({ ...three, papers: [...three.papers, paper({ name: "A2", department: "A", subject: "C" })],
+    combinations: [...three.combinations, { semester: 1, major: "C", component: "Major", compulsory: true, options: ["C"] }] }, grid, general);
+  const [a, b, c] = plan.sections;
+  const spot = { day: "Monday", period: 1 };
+  const board = [{ sectionId: a.id, session: 0, ...spot, room: "R1" }];
+  assert.ok(tryMove(plan.input, board, { sectionId: c.id, session: 0 }, spot).ok, "B's teacher can take A's class");
+  board.push({ sectionId: b.id, session: 0, ...spot, room: "R2" });
+  assert.ok(!tryMove(plan.input, board, { sectionId: c.id, session: 0 }, spot).ok);
+});
+
+test("a teacher's list of papers, daily limit and limit in a row are kept", () => {
+  // both papers are A's; only T1 takes "A", so T2 cannot run two of them at once
+  const free = { ...general, onePaperSessionPerDay: false };
+  const oneTeacher = (over: object, gen = free) => {
+    const days = new Map<string, number[]>();
+    solved(twoDepts({ teachers: [teacher("TA", "A", over), teacher("TB", "B")],
+      papers: [paper({ name: "A", department: "A", subject: "A", sessionsPerWeek: 18 }), paper({ name: "B", department: "B", subject: "B" })] }), grid, gen)
+      .at("A").forEach((t) => { const [d, p] = t.split(" "); days.set(d, [...(days.get(d) ?? []), Number(p)]); });
+    const run = (l: number[]) => { let best = 0, n = 0; for (let p = 1; p <= 12; p++) { n = l.includes(p) ? n + 1 : 0; best = Math.max(best, n); } return best; };
+    return { most: Math.max(...[...days.values()].map((l) => l.length)), row: Math.max(...[...days.values()].map(run)) };
+  };
+  assert.equal(oneTeacher({ maxPerDay: 3 }).most, 3);
+  assert.ok(oneTeacher({ offDay: "Monday", unavailable: "Tue, Wed", maxPerWeek: 30 }).row <= 4, "4 in a row unless told otherwise");
+  assert.ok(oneTeacher({ maxInRow: 2 }).row <= 2);
+  assert.ok(oneTeacher({}, { ...free, maxInRow: 1 } as typeof free).row <= 1);
+
+  const data = twoDepts({
+    combinations: ["A", "B"].map((m) => ({ semester: 1, major: m, component: "Major", compulsory: true, options: [m] })),
+    papers: ["A", "B"].map((x) => paper({ name: x, department: "A", subject: x, sessionsPerWeek: 6 })),
+    teachers: [teacher("T1", "A", { papers: ["A", "B"] }), teacher("T2", "A", { papers: ["Something else"] })],
+  });
+  const { at } = solved(data);
+  assert.equal(new Set([...at("A"), ...at("B")]).size, 12);
+});
+
+test("a class shared by Major and CC students clashes with both, and pairs mean both subjects", () => {
+  const row = (major: string, component: string, options: string[]) => ({ semester: 1, major, component, compulsory: true, options });
+  const data = twoDepts({
+    combinations: [row("A", "Major", ["A"]), row("Mixed", "CC", ["A + B", "A + C"])],
+    papers: [
+      paper({ name: "A own", department: "A", subject: "A" }),
+      paper({ name: "A shared", department: "A", subject: "A", component: "Major + CC" }),
+      paper({ name: "B cc", department: "B", subject: "B", component: "CC" }),
+      paper({ name: "C cc", department: "B", subject: "C", component: "CC" }),
+    ],
+  });
+  const { plan } = solved(data);
+  assert.deepEqual(plan.warnings, []);
+  const get = (n: string) => plan.sections.find((x) => x.paper === n)!;
+  assert.ok(sectionsClash(get("A shared"), get("A own")) && sectionsClash(get("A shared"), get("B cc")));
+  assert.ok(sectionsClash(get("A shared"), get("C cc")));
+  assert.ok(!sectionsClash(get("A own"), get("B cc")), "CC students do not take the Major-only paper");
+  assert.ok(!sectionsClash(get("B cc"), get("C cc")), "different pairs, different students");
+  assert.ok(!validateDatasets(data, grid).some((i) => i.message.startsWith("No paper found")));
+  data.combinations[1].options = ["A + Missing"];
+  assert.ok(validateDatasets(data, grid).some((i) => i.message.includes("No paper found for Missing as CC")));
+});
+
+test("a largest group size splits a practical into batches", () => {
+  const plan = buildPlan(small([paper({ maxGroup: 15, periodsPerSession: 2, sessionsPerWeek: 1 })]), grid, general);
+  assert.deepEqual(plan.sections.map((x) => x.size), [14, 14, 14]);
+  assert.equal(solve(plan.input, { seed: 1 }).unplaced.length, 0);
+});
+
+test("papers in a same-time group stay together, in the solver and by hand", () => {
+  const data = twoDepts();
+  data.papers.forEach((p) => (p.sameTime = "Joint"));
+  const { plan, r, at } = solved(data);
+  assert.equal(r.placements.length, 12);
+  assert.deepEqual(at("A"), at("B"));
+  const [first] = r.placements;
+  const check = [...moveTargets(plan.input, r.placements, first).values()].find((c) => c.ok);
+  assert.ok(check?.ok && check.moves.length === 2 && check.moves[0].sectionId === first.sectionId);
+  const other = r.placements.filter((p) => p !== first);
+  const apart = verify(plan.input, [{ ...first, day: "Saturday", period: 5 }, ...other.filter((p) => p.day !== "Saturday")]);
+  assert.ok(apart.some((v) => v.includes("should meet at the same time")));
+  // a locked class holds its partner too
+  const again = solve(plan.input, { seed: 9, fixed: [first] });
+  assert.equal(again.placements.filter((p) => p.session === first.session && p.day === first.day && p.period === first.period).length, 2);
+  // the same students cannot be in both: the label is dropped, and said
+  const bad = small([1, 2].map((n) => paper({ name: `M${n}`, title: `M${n}`, sameTime: "x" })));
+  assert.ok(buildPlan(bad, grid, general).warnings.some((w) => w.includes("Same-time group")));
+});
+
+test("fixed times are kept, and moving such a class says why not", () => {
+  const data = twoDepts();
+  data.papers[0].fixedTimes = "Mon 3, Wed 4";
+  data.papers[1].fixedTimes = "Mon 3";
+  const { plan, r, at } = solved(data);
+  assert.equal(r.unplaced.length, 0);
+  assert.ok(at("A").includes("Monday 3") && at("A").includes("Wednesday 4") && at("B").includes("Monday 3"));
+  const pinned = r.placements.find((p) => p.sectionId === "a#1" && p.session === 0)!;
+  const move = tryMove(plan.input, r.placements, pinned, { day: "Friday", period: 1 });
+  assert.ok(!move.ok && move.reason.includes("fixes this class to Monday P3"));
+});
+
+test("one long wait costs far more than the same time in short pieces", () => {
+  const day = (...periods: number[]) => { const l: number[] = []; periods.forEach((p) => (l[p] = 1)); return l; };
+  const cost = (l: number[], rest: number[] = [], long = true) => gapCost(l, rest, long);
+  assert.equal(cost(day(1, 2, 3)), 0);
+  assert.ok(cost(day(1, 6)) > 2 * cost(day(1, 3, 5, 7)));
+  assert.equal(cost(day(1, 6), [], false), 8); // switched off: 2 for each free period
+  assert.equal(cost(day(3, 5), [4]), 0); // lunch is not a wait
+  assert.equal(cost(day(2, 6), [4]), cost(day(1, 4))); // but does not split one either
+});
+
+test("the feasibility check warns only about real shortages", () => {
+  const f = computeFeasibility(twoDepts(), grid, general);
+  assert.deepEqual([f.verdict === "error", f.departments.flatMap((d) => d.messages)], [false, []]);
+  const lean = twoDepts({ teachers: [teacher("TA", "A", { maxPerWeek: 3 }), teacher("TB", "B")] });
+  assert.ok(computeFeasibility(lean, grid, general).departments[0].messages[0].includes("at most 3"));
+  // help from another department counts, but not twice over
+  lean.teachers[1] = teacher("TB", "B", { multiDept: true, otherDepartments: ["A"], maxPerWeek: 8 });
+  const helped = computeFeasibility(lean, grid, general);
+  assert.deepEqual(helped.departments.flatMap((d) => d.messages), []);
+  assert.ok(helped.notes.some((n) => n.message.includes("share teachers")));
+});
+
+test("mistakes in the new columns are explained", () => {
+  const data = twoDepts();
+  data.papers[0] = { ...data.papers[0], fixedTimes: "Mon 3, Xyz", sameTime: "s" };
+  data.papers[1] = { ...data.papers[1], sessionsPerWeek: 2, sameTime: "S" };
+  data.rooms[0] = { ...data.rooms[0], homeDepartments: ["Nowhere"], unavailable: "Mon 99" };
+  data.teachers[0] = { ...data.teachers[0], papers: ["Nothing"], maxPerDay: NaN };
+  const said = validateDatasets(data, grid).map((i) => i.message).join("\n");
+  for (const bit of ['"Xyz" in Fixed times', "same-time group", '"Nowhere"', '"Mon 99"', '"Nothing"', "Max classes per day"])
+    assert.ok(said.includes(bit), bit);
+});
+
+test("a department's courses and minimum classes are held against the plan", () => {
+  const offer = (component: string, minPerWeek = 0, semesters = "") => ({ department: "A", component, semesters, minPerWeek });
+  const says = (offerings: ReturnType<typeof offer>[], over: Partial<Datasets> = {}) => {
+    const f = computeFeasibility({ ...twoDepts(over), offerings }, grid, general);
+    return [...f.notes.map((n) => n.message), ...f.departments.flatMap((d) => d.messages)].join("\n");
+  };
+  assert.equal(says([offer("Major", 6), offer("ALL", 6)]).includes("A "), false); // A has exactly 6
+  assert.ok(says([offer("Major", 7)]).includes("Major will have 6 classes a week, fewer than the 7"));
+  assert.ok(says([offer("Major"), offer("MDC", 0, "1")]).includes("A offers MDC in Sem 1, but the Papers sheet has no such paper"));
+  const numbered = { papers: [paper({ name: "A", department: "A", subject: "A", component: "CVAC-1", sessionsPerWeek: 2 })],
+    combinations: [{ semester: 1, major: "B", component: "CVAC-1", compulsory: true, options: ["A"] }] };
+  assert.ok(!/A (does not|offers)/.test(says([offer("CVAC")], numbered)), "CVAC covers CVAC-1");
+  assert.ok(says([offer("CVAC-2")], numbered).includes("A does not offer CVAC-1"));
+  // B's students may choose A for IDC, which A does not offer
+  const combinations = [...twoDepts().combinations, { semester: 1, major: "B", component: "IDC", compulsory: true, options: ["A"] }];
+  const text = says([offer("Major")], { combinations });
+  assert.ok(text.includes("A does not offer IDC in Sem 1, but the Combinations sheet gives it to B."));
+  assert.ok(!text.includes("No paper exists for A"), "said once, not twice");
+  assert.ok(says([], { combinations }).includes("No paper exists for A as IDC"));
+  // the timetable itself does not depend on this sheet
+  assert.deepEqual(solved({ ...twoDepts(), offerings: [offer("Major", 7)] }).r.placements, solved(twoDepts()).r.placements);
+});
+
+test("every problem of a class is listed, not just the first", () => {
+  const { plan } = solved(twoDepts());
+  const [a, b] = plan.sections;
+  const twin = { ...a, id: "twin", label: "Twin", paper: "Twin" };
+  const input = {
+    ...plan.input,
+    sections: [a, b, twin],
+    staff: { ...plan.input.staff, eligible: { ...plan.input.staff.eligible, twin: plan.input.staff.eligible[a.id] } },
+  };
+  const spot = { session: 0, day: "Monday", period: 1, room: "R1" };
+  // same students, same teacher and same room; then B in that room as well
+  const said = verify(input, [a, twin, b].map((x) => ({ ...spot, sectionId: x.id })));
+  assert.equal(said.filter((v) => v.startsWith("Twin")).length, 3, said.join("\n"));
+  assert.ok(said.some((v) => v.startsWith(b.label) && v.includes("already taken")));
+});
+
+test("departments can allot their own teachers", () => {
+  const simple = { ...general, onePaperSessionPerDay: false, deptsAllot: true };
+  // one teacher, limits that make 18 classes impossible, and a paper list that leaves A out
+  const data = twoDepts({
+    papers: [paper({ name: "A", department: "A", subject: "A", sessionsPerWeek: 18 }), paper({ name: "B", department: "B", subject: "B" })],
+    teachers: [teacher("TA", "A", { papers: ["Other"], maxPerDay: 1, maxInRow: 1, offDay: "Monday", casMinPerWeek: 20 }), teacher("TB", "B")],
+  });
+  const { r, at } = solved(data, grid, simple);
+  assert.equal(r.unplaced.length, 0);
+  assert.equal(new Set(at("A")).size, 18, "still one teacher, so one class at a time");
+  assert.ok(at("A").every((t) => !t.startsWith("Monday")), "and nobody to teach on the off-day");
+  const strict = buildPlan(data, grid, { ...simple, deptsAllot: false });
+  assert.ok(solve(strict.input, { seed: 1 }).unplaced.length > 0);
+
+  // the minimums are still checked, for the department and for one semester of it
+  const offerings = [{ department: "A", component: "ALL", semesters: "1", minPerWeek: 25 }];
+  const f = computeFeasibility({ ...data, offerings }, grid, simple);
+  const a = f.departments.find((d) => d.department === "A")!;
+  assert.deepEqual([a.bySemester, a.required], [{ 1: 18 }, 25]);
+  assert.ok(a.messages.some((m) => m.includes("All courses (Sem 1) will have 18 classes a week, fewer than the 25")));
+  assert.ok(f.notes.some((n) => n.message.includes("CAS minimums") && n.message.includes("A (18 of 20)")));
+});
+
+testAsync("every column survives the workbook, and older workbooks still open", async () => {
+  const data = twoDepts();
+  data.papers[0] = { ...data.papers[0], title: "A", component: "Major + CC", maxGroup: 20, sameTime: "s", fixedTimes: "Mon 3" };
+  data.papers[1] = { ...data.papers[1], title: "B", maxGroup: 0, sameTime: "", fixedTimes: "" };
+  data.teachers = [
+    teacher("TA", "A", { multiDept: true, otherDepartments: ["B"], papers: ["A", "B"], unavailable: "Mon 1-3", maxPerDay: 4, maxInRow: 2 }),
+    teacher("TB", "B", { multiDept: true, otherDepartments: [], papers: [], unavailable: "", maxPerDay: 0, maxInRow: 0 }),
+  ];
+  data.rooms = [{ room: "R1", capacity: 50, type: "Lab", homeDepartments: ["A", "B"], homeOnly: true, unavailable: "Fri" }];
+  data.offerings = [{ department: "A", component: "AEC", semesters: "1, 3", minPerWeek: 8 }];
+  const file = await (await buildTemplateWorkbook(data)).arrayBuffer();
+  const back = await parseWorkbook(file);
+  assert.deepEqual(back.problems, []);
+  assert.deepEqual(back.data, data);
+
+  // the same file as version 1.1 wrote it: without the new columns
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(file);
+  for (const [sheet, keep] of [["Papers", 8], ["Teachers", 7], ["Rooms", 3]] as const)
+    wb.getWorksheet(sheet)!.spliceColumns(keep + 1, 20);
+  wb.removeWorksheet("Courses offered");
+  const old = await parseWorkbook((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+  assert.deepEqual(old.problems, []);
+  assert.equal(old.data.offerings, undefined); // so what was typed by hand is kept
+  assert.deepEqual([old.data.teachers[0].multiDept, old.data.rooms[0].homeOnly, old.data.papers[0].maxGroup], [false, false, 0]);
+});
+
+void (async () => {
+for (const run of later) await run();
 console.log(failed ? `\n${failed} test(s) failed` : "\nAll tests passed");
 process.exit(failed ? 1 : 0);
+
+})();

@@ -228,7 +228,9 @@ export default function ManualPage() {
               If you change a break after making a timetable, generate again.
               Classes already sitting in the new break stay visible until you do.
             </li>
-            <li><strong>Period length</strong> in minutes is for your printouts.</li>
+            <li><strong>Period length</strong> in minutes is used for the clock times on printouts.</li>
+            <li><strong>Start of the first period</strong> and <strong>short breaks</strong> (such as 15 minutes after P5): fill these in and every timetable shows real clock times. A short break takes no period; it only shifts the times after it.</li>
+            
             <li>
               <strong>Semesters running together:</strong> tick the semesters
               that run in the same part of the year. The app solves them together
@@ -238,6 +240,11 @@ export default function ManualPage() {
               <strong>One session of a paper per day:</strong> normally on; stops
               the same paper reaching the same students twice in a day.
             </li>
+            <li><strong>Avoid long gaps for students:</strong> on unless you untick it. The app then works hardest to remove long waits, such as a class at 9:30 and the next at 3:00. It looks at a student&rsquo;s whole day, with their Minor, IDC and other choices, so a gap filled by another class is not a gap. It is a strong effort, not a promise: some choices leave no better time.</li>
+            <li><strong>Most classes in a row for a teacher:</strong> 4 unless you change it. A teacher who is different gets their own number on the Teachers sheet. Lunch ends a run; a short break does not.</li>
+            <li><strong>Departments allot their own teachers:</strong> tick this if you only want to divide classes among departments. The app then makes sure that no students, room or department is in two places at once, that a department never needs more teachers at one time than it has, and (on the Check page) that each department gets its minimum classes and enough for its teachers&rsquo; CAS minimums. It ignores which teacher takes which paper, and their daily and in-a-row limits. The Teachers page becomes optional: give each department its own timetable from Export, and it does the rest.</li>
+            <li><strong>For printouts:</strong> your college&rsquo;s name and the date the timetable starts. Both appear on every export.</li>
+            
           </ul>
           <p>
             Click <strong>Save settings</strong> when done. The app warns you if you
@@ -248,7 +255,7 @@ export default function ManualPage() {
         <Section id="import" title="6. Data — the spreadsheet">
           <p>
             The main way to get your information in. You work with{" "}
-            <strong>one workbook</strong> that has five tabs, in a program you
+            <strong>one workbook</strong> that has six tabs (the last one optional), in a program you
             already know (Excel, Google Sheets, LibreOffice), then upload it.
           </p>
           <p className="font-semibold text-slate-800">Getting the template</p>
@@ -263,7 +270,8 @@ export default function ManualPage() {
               rows with your own.
             </li>
           </ul>
-          <p className="font-semibold text-slate-800">The five sheets</p>
+          <p className="font-semibold text-slate-800">The six sheets</p>
+          <p>Workbooks made before version 1.2 still work. The new columns and the sixth sheet are optional; add only the ones you need.</p>
           <p>
             <strong>Combinations</strong> — one row per semester + major + course
             type. The <em>Options</em> column lists the subject(s): one if fixed,
@@ -295,6 +303,9 @@ export default function ManualPage() {
                   ["Periods per session", "1 for a normal class; 2 for a double period / practical", "Optional (blank = 1)"],
                   ["Room type", "Blank for any ordinary room; Lab or Seminar to require that kind", "Optional"],
                   ["Paper title", "A custom name for the printout; blank gives an automatic one", "Optional"],
+                  ["Largest group size", "The most students in one group, such as 15 for a lab. A bigger class is split into batches", "Optional"],
+                  ["Same-time group", "Any short word. Papers with the same word always meet at the same time (AEC A and AEC B)", "Optional"],
+                  ["Fixed times", "Where its classes must be, such as Mon 3, Wed 4", "Optional"],
                 ].map(([c, w, n]) => (
                   <tr key={c}>
                     <td className="border border-slate-200 px-2 py-1.5 font-medium">{c}</td>
@@ -320,12 +331,22 @@ export default function ManualPage() {
             The app schedules all of them and never puts two at the same time for
             the same students.
           </Note>
+          <Note><strong>One class for two groups?</strong> Write both course types with a plus: <em>Major + CC</em>. The paper is taught once, and both sets of students attend.</Note>
+          <Note><strong>Pairs of subjects</strong> (the CC of a three-year multidisciplinary student): in the Options column of Combinations, write <em>English + History</em>. Students who choose that option take both.</Note>
           <p>
             <strong>Teachers</strong> — one row per teacher: unique{" "}
             <strong>initials</strong> (they identify the teacher everywhere),
             name, department, rank, the weekly minimum classes they must get (for
-            CAS), their maximum, and an optional P-Day (off-day).
+            CAS), their maximum, and an optional P-Day (off-day). The rest are optional:
           </p>
+          <ul className="ml-5 list-disc space-y-1">
+            <li><strong>Teaches other departments</strong>: <em>yes</em> or blank. Then name them under <strong>Other departments</strong>, or leave that blank for any department.</li>
+            <li><strong>Papers they can teach</strong>: blank means any paper of their department.</li>
+            <li><strong>Unavailable times</strong>: such as <em>Mon 1-3, Fri</em>, for part-time and guest teachers. A day alone means the whole day.</li>
+            <li><strong>Max classes per day</strong>: blank means no limit.</li>
+            <li><strong>Max classes in a row</strong>: only for a teacher who differs from the college&rsquo;s usual number.</li>
+            </ul>
+          
           <p>
             <strong>Enrolment</strong> — student numbers. A row with Component and
             Option blank is a major’s <strong>total strength</strong>; a row with
@@ -336,8 +357,20 @@ export default function ManualPage() {
           <p>
             <strong>Rooms</strong> — one row per room: name, seats, and type
             (Lecture, Lab, Seminar, or your own labels — these must match the
-            “Room type” used on the Papers sheet).
+            “Room type” used on the Papers sheet). Optional:
           </p>
+          <ul className="ml-5 list-disc space-y-1">
+            <li><strong>Home departments</strong>: the departments this room belongs to. Their classes go there first, and other departments may use it when it is free.</li>
+            <li><strong>Only for home departments</strong>: <em>yes</em> keeps everyone else out.</li>
+            <li><strong>Unavailable times</strong>: such as <em>Tue 5, Sat</em>.</li>
+            </ul>
+          <p><strong>Courses offered</strong> (optional) — what each department teaches, one row per course type: <em>English, Major, 20 classes</em>; <em>English, AEC, Semesters 1 and 3, 8 classes</em>.</p>
+          <ul className="ml-5 list-disc space-y-1">
+            <li><strong>Min classes per week</strong> is the least the timetable must give that course. The Check page warns you when it gets fewer. Use <em>ALL</em> as the course type for a minimum for the whole department.</li>
+            <li>Once a department has a row here, it offers <strong>only</strong> what is listed. If English cannot run an IDC, leave IDC out, and the app warns you if any student is given English as IDC.</li>
+            <li>A department with no rows here is taken to offer whatever its papers say.</li>
+            </ul>
+          
           <p className="font-semibold text-slate-800">Uploading</p>
           <p>
             Click <strong>Choose workbook</strong>, pick your file, and the app reads it.
@@ -353,7 +386,7 @@ export default function ManualPage() {
 
         <Section id="view" title="7. Data → Edit tables — correcting data by hand">
           <p>
-            Everything you uploaded appears here as five editable tables. Use this
+            Everything you uploaded appears here as six editable tables. Use this
             for small fixes without re-uploading the whole spreadsheet.
           </p>
           <ul className="ml-5 list-disc space-y-1">
@@ -399,6 +432,8 @@ export default function ManualPage() {
               <strong>Room capacity:</strong> whether the big classes fit in the big
               rooms you have, and where a class must be split into sections.
             </li>
+            <li><strong>Classes per semester:</strong> the departments table shows how many classes each department gets in every semester. The app works this out from your subject combinations and papers. To set a minimum of your own for one semester, add a <em>Courses offered</em> row with the course type <em>ALL</em> and that semester.</li>
+            <li><strong>Courses and minimums:</strong> whether each department gets the least number of classes you stated, and whether any student is offered a course the department does not run.</li>
             <li>
               <strong>Reserve classes:</strong> if there is spare room in the
               grid, how it could be handed out fairly.
@@ -473,6 +508,7 @@ export default function ManualPage() {
               time.
             </li>
           </ol>
+          <p>Papers in the same <strong>same-time group</strong> move together, and a class with <strong>fixed times</strong> stays where the Papers sheet puts it.</p>
           <p>
             A banner always tells you whether the whole timetable is currently
             clash-free.
@@ -501,7 +537,7 @@ export default function ManualPage() {
             </li>
             <li>
               The app checks live and warns about unrecognised initials, a teacher on their P-Day (off-day), a <strong>double-booking</strong>, going over a
-              teacher’s weekly maximum, or too many classes in a row.
+              teacher’s weekly maximum, a time or paper they cannot take, or too many classes in a row (the limit is on the Week page, or in their own row on the Teachers sheet).
             </li>
             <li>
               A running table shows each teacher’s class count against their CAS

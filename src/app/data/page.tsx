@@ -5,8 +5,8 @@
 
 "use client";
 
-// Data, "Edit tables" tab: five editable tables (Combinations, Papers, Teachers,
-// Enrolment, Rooms) over the same stored documents the Import page writes.
+// Data, "Edit tables" tab: six editable tables (Combinations, Papers, Teachers,
+// Enrolment, Rooms, Courses offered) over the same stored documents the Import page writes.
 // Every save re-runs the full plain-language validation; errors block saving.
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -27,7 +27,14 @@ import { ActionBar, FoldedList, Notice, Page, btnPrimary, btnSecondary } from "@
 
 // "suggest" offers the values already used in that column, so spellings match
 type ColKind = "text" | "int" | "bool" | "csv" | "day";
-type Col = { key: string; label: string; kind: ColKind; width?: string; suggest?: boolean };
+type Col = {
+  key: string;
+  label: string;
+  kind: ColKind;
+  width?: string;
+  suggest?: boolean;
+  hint?: string; // shown in the empty cell of an optional column
+};
 
 const COLUMNS: Record<DatasetKey, Col[]> = {
   combinations: [
@@ -46,6 +53,9 @@ const COLUMNS: Record<DatasetKey, Col[]> = {
     { key: "periodsPerSession", label: "Periods/session", kind: "int", width: "w-20" },
     { key: "roomType", label: "Room type", kind: "text", width: "w-24", suggest: true },
     { key: "title", label: "Paper title (optional)", kind: "text" },
+    { key: "maxGroup", label: "Largest group", kind: "int", width: "w-20", hint: "any" },
+    { key: "sameTime", label: "Same-time group", kind: "text", width: "w-28", suggest: true, hint: "none" },
+    { key: "fixedTimes", label: "Fixed times", kind: "text", width: "w-32", hint: "e.g. Mon 3" },
   ],
   teachers: [
     { key: "initials", label: "Initials", kind: "text", width: "w-20" },
@@ -55,6 +65,12 @@ const COLUMNS: Record<DatasetKey, Col[]> = {
     { key: "casMinPerWeek", label: "Min (CAS)", kind: "int", width: "w-20" },
     { key: "maxPerWeek", label: "Max", kind: "int", width: "w-16" },
     { key: "offDay", label: "P-Day (off-day)", kind: "day", width: "w-32" },
+    { key: "multiDept", label: "Teaches other depts", kind: "bool", width: "w-20" },
+    { key: "otherDepartments", label: "Which depts", kind: "csv", hint: "any" },
+    { key: "papers", label: "Papers they can teach", kind: "csv", hint: "all" },
+    { key: "unavailable", label: "Unavailable times", kind: "text", width: "w-36", hint: "e.g. Mon 1-3" },
+    { key: "maxPerDay", label: "Max a day", kind: "int", width: "w-20", hint: "any" },
+    { key: "maxInRow", label: "Max in a row", kind: "int", width: "w-20", hint: "usual" },
   ],
   enrolment: [
     { key: "semester", label: "Sem", kind: "int", width: "w-16" },
@@ -67,6 +83,15 @@ const COLUMNS: Record<DatasetKey, Col[]> = {
     { key: "room", label: "Room", kind: "text" },
     { key: "capacity", label: "Capacity", kind: "int", width: "w-24" },
     { key: "type", label: "Type", kind: "text", width: "w-28", suggest: true },
+    { key: "homeDepartments", label: "Home departments (get it first)", kind: "csv", hint: "none" },
+    { key: "homeOnly", label: "Only for them", kind: "bool", width: "w-20" },
+    { key: "unavailable", label: "Unavailable times", kind: "text", width: "w-36", hint: "e.g. Mon 1-3" },
+  ],
+  offerings: [
+    { key: "department", label: "Department", kind: "text", suggest: true },
+    { key: "component", label: "Course type it offers (ALL = whole department)", kind: "text", suggest: true },
+    { key: "semesters", label: "Semesters", kind: "text", width: "w-32", hint: "every one" },
+    { key: "minPerWeek", label: "Min classes/wk", kind: "int", width: "w-24", hint: "not set" },
   ],
 };
 
@@ -76,6 +101,7 @@ const LABELS: Record<DatasetKey, string> = {
   teachers: "Teachers",
   enrolment: "Enrolment",
   rooms: "Rooms",
+  offerings: "Courses offered",
 };
 
 type Row = Record<string, unknown>;
@@ -84,7 +110,7 @@ type Tables = Record<DatasetKey, Row[]>;
 function emptyRow(cols: Col[]): Row {
   const r: Row = {};
   cols.forEach((c) => {
-    r[c.key] = c.kind === "int" ? 0 : c.kind === "bool" ? true : c.kind === "csv" ? [] : "";
+    r[c.key] = c.kind === "int" ? 0 : c.kind === "bool" ? c.key === "compulsory" : c.kind === "csv" ? [] : "";
   });
   return r;
 }
@@ -233,7 +259,8 @@ export default function DataPage() {
 
   function cellValue(row: Row, col: Col): string {
     const v = row[col.key];
-    return v === undefined || v === null ? "" : String(v);
+    // in an optional column 0 means "no limit": show the hint instead
+    return v === undefined || v === null || (col.hint && v === 0) ? "" : String(v);
   }
 
   const cols = COLUMNS[active];
@@ -246,7 +273,7 @@ export default function DataPage() {
     );
   const describe = (x: ValidationIssue) => `${x.sheet}${x.row ? ` (row ${x.row - 1})` : ""}: ${x.message}`;
   const cellCls =
-    "rounded-md border border-transparent bg-transparent px-2 py-1 hover:border-slate-300 focus:border-indigo-400 focus:bg-white focus:outline-none";
+    "rounded-md border border-transparent bg-transparent px-2 py-1 placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-400 focus:bg-white focus:outline-none";
 
   return (
     <Page title="Your data" intro="Click any cell to change it. Everything is checked when you save.">
@@ -327,6 +354,13 @@ export default function DataPage() {
           </datalist>
         ))}
 
+      {active === "offerings" && (
+        <p className="mt-3 text-sm text-slate-600">
+          Optional. List what a department offers and the least classes each course must get. A department with
+          rows here offers only those: leave out IDC, and you are warned if any student is given its IDC.
+        </p>
+      )}
+
       <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table className="w-full text-sm">
           <thead>
@@ -366,6 +400,7 @@ export default function DataPage() {
                         aria-label={col.label}
                         value={Array.isArray(row[col.key]) ? (row[col.key] as string[]) : []}
                         onCommit={(v) => setCell(i, col, v)}
+                        placeholder={col.hint}
                         className={`w-full min-w-48 ${cellCls}`}
                       />
                     ) : col.kind === "day" ? (
@@ -385,6 +420,7 @@ export default function DataPage() {
                       <input
                         type={col.kind === "int" ? "number" : "text"}
                         aria-label={col.label}
+                        placeholder={col.hint}
                         list={col.suggest ? `${active}-${col.key}` : undefined}
                         value={cellValue(row, col)}
                         onChange={(e) => setCell(i, col, e.target.value)}

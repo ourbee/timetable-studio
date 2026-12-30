@@ -12,6 +12,7 @@ import {
   CombinationRow,
   Datasets,
   EnrolmentRow,
+  OfferingRow,
   PaperRow,
   RoomRow,
   TeacherRow,
@@ -199,8 +200,19 @@ const DEMO_ROOMS: [string, number, string][] = [
 ];
 
 function demoRooms(): RoomRow[] {
-  return DEMO_ROOMS.map(([room, capacity, type]) => ({ room, capacity, type }));
+  return DEMO_ROOMS.map(([room, capacity, type]) => ({
+    room, capacity, type,
+    homeDepartments: room === "Geography Lab" ? ["Geography"] : [],
+  }));
 }
+
+/* ---------- Courses offered (one department, as an example) ---------- */
+
+const DEMO_OFFERINGS: OfferingRow[] = [
+  { department: "English", component: "Major", semesters: "", minPerWeek: 5 },
+  { department: "English", component: "Minor", semesters: "", minPerWeek: 4 },
+  { department: "English", component: "AEC", semesters: "1", minPerWeek: 4 },
+];
 
 /* ---------- The full demo bundle ---------- */
 
@@ -212,5 +224,6 @@ export function sampleDatasets(): Datasets {
     teachers: demoTeachers(),
     enrolment: demoEnrolment(),
     rooms: demoRooms(),
+    offerings: DEMO_OFFERINGS,
   };
 }

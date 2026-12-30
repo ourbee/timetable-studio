@@ -3,14 +3,16 @@
  * https://github.com/ourbee
  */
 
+import type { RoomRow } from "@/lib/model/types";
+
 // Shared shapes for the section planner and the solver engine.
 //
 // A SECTION is one schedulable class: a paper, delivered to a set of
 // student-group claims, needing N sessions/week. The solver's job is to give
 // every session of every section a (day, period, room) such that no hard
-// constraint breaks. Teachers are NOT assigned here — the master timetable
-// allocates slots to departments (per the agreed model); the only teacher
-// influence is each department's per-day concurrency limit.
+// constraint breaks. Teachers are NOT assigned here: the master timetable
+// allocates slots to departments (per the agreed model). It only makes sure
+// that every period has enough different teachers for the classes in it.
 
 export type Claim = {
   semester: number;
@@ -32,6 +34,10 @@ export type Section = {
   roomType: string; // "" = any room
   size: number | null; // summed known attendees
   claims: Claim[];
+  // sections with the same label hold their weekly class 1 at one time, class 2
+  // at one time, and so on
+  together?: string;
+  fixed?: { day: string; period: number }[]; // where weekly class 1, 2, … must be
 };
 
 export type Placement = {
@@ -52,11 +58,18 @@ export type Unplaced = {
 
 export type SolveInput = {
   sections: Section[];
-  rooms: { room: string; capacity: number; type: string }[];
+  rooms: RoomRow[];
   days: { day: string; periods: number[] }[]; // periods open to at least one semester
   breaks: Record<number, Record<string, number[]>>; // semester → day → its break periods
-  deptAvailability: Record<string, Record<string, number>>; // dept → day → teachers present
+  staff: {
+    // away: "day|period"; maxPerDay: 0 = no limit; maxInRow: successive classes
+    teachers: { away: Set<string>; maxPerDay: number; maxInRow: number }[];
+    // section → which teachers could take it. A section that is not listed has
+    // no teacher data behind it, so teachers do not limit it.
+    eligible: Record<string, number[]>;
+  };
   onePaperSessionPerDay: boolean;
+  avoidLongGaps: boolean; // count long waits between classes far more than short ones
 };
 
 export type SolveResult = {
@@ -94,6 +107,6 @@ export type TimetableVersion = {
 // Department → teacher assignments, keyed by "sectionId#session".
 // The value is the teacher's initials (comma-separated when shared).
 export type AssignmentsDoc = {
-  maxConsecutive: number; // warn when a teacher exceeds this many classes in a row
+  maxConsecutive?: number; // no longer used: the limit is in the settings and Teachers table
   teachers: Record<string, string>;
 };

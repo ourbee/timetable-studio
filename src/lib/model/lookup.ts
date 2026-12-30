@@ -44,27 +44,44 @@ export function rowMajors(combinations: CombinationRow[]): (row: CombinationRow)
 }
 
 const paperKey = (subject: string, component: string, semester: number) =>
-  `${normName(subject)}|${baseComponent(component)}|${semester}`;
+  `${normName(subject)}|${component}|${semester}`;
 
-export type PaperFinder = (
-  subject: string,
-  component: string,
-  semester: number
-) => PaperRow[];
+// "Major + CC" is one class serving both course types
+export const paperComponents = (component: string): string[] => [
+  ...new Set([component, ...component.split(/[+/]/)].map(baseComponent).filter(Boolean)),
+];
+
+export type OptionPapers = {
+  papers: PaperRow[];
+  missing: string[]; // subjects of the option that have no paper
+};
+
+export type PaperFinder = (option: string, component: string, semester: number) => OptionPapers;
 
 // A subject can run SEVERAL papers under one course type in one semester (a
-// Semester V Major has four), and its students attend all of them — so the
-// answer is always a list.
+// Semester V Major has four), and its students attend all of them, so the
+// answer is always a list. A pair ("English + History") brings both subjects'.
 export function paperFinder(papers: PaperRow[]): PaperFinder {
   const index = new Map<string, PaperRow[]>();
-  papers.forEach((p) => {
-    const key = paperKey(p.subject || p.department, p.component, p.semester);
-    const list = index.get(key);
-    if (list) list.push(p);
-    else index.set(key, [p]);
-  });
-  return (subject, component, semester) =>
-    index.get(paperKey(subject, component, semester)) ?? [];
+  papers.forEach((p) =>
+    paperComponents(p.component).forEach((component) => {
+      const key = paperKey(p.subject || p.department, component, p.semester);
+      const list = index.get(key);
+      if (list) list.push(p);
+      else index.set(key, [p]);
+    })
+  );
+  return (option, component, semester) => {
+    const find = (subject: string) =>
+      index.get(paperKey(subject, baseComponent(component), semester)) ?? [];
+    const whole = find(option);
+    if (whole.length > 0) return { papers: whole, missing: [] };
+    const subjects = option.split("+").map((s) => s.trim()).filter(Boolean);
+    return {
+      papers: [...new Set(subjects.flatMap(find))],
+      missing: subjects.filter((s) => find(s).length === 0),
+    };
+  };
 }
 
 export type Headcount = {

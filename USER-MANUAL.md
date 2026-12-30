@@ -120,13 +120,18 @@ exist.
   teaches another semester may have a class then.
 - If you change a break after making a timetable, **generate again**. Classes
   already sitting in the new break stay visible until you do.
-- **Period length** in minutes is for your reference on printouts.
+- **Period length** in minutes is used for the clock times on printouts.
+- **Start of the first period** and **short breaks** (such as 15 minutes after P5): fill these in and every timetable shows real clock times. A short break takes no period; it only shifts the times after it.
 - **Semesters running together:** tick the semesters that run in the same part
   of the year (for many colleges that is all the odd semesters, or all the even
   ones). The app solves them **together**, so a room or department is never
   double-booked *across* semesters.
 - **One session of a paper per day:** normally on. It stops the same paper being
   taught to the same students twice in one day. You can relax it if you must.
+- **Avoid long gaps for students:** on unless you untick it. The app then works hardest to remove long waits, such as a class at 9:30 and the next at 3:00. It looks at a student's whole day, with their Minor, IDC and other choices, so a gap filled by another class is not a gap. It is a strong effort, not a promise: some choices leave no better time.
+- **Most classes in a row for a teacher:** 4 unless you change it. A teacher who is different gets their own number on the Teachers sheet. Lunch ends a run; a short break does not.
+- **Departments allot their own teachers:** tick this if you only want to divide classes among departments. The app then makes sure that no students, room or department is in two places at once, that a department never needs more teachers at one time than it has, and (on the Check page) that each department gets its minimum classes and enough for its teachers' CAS minimums. It ignores which teacher takes which paper, and their daily and in-a-row limits. The Teachers page becomes optional: give each department its own timetable from Export, and it does the rest.
+- **For printouts:** your college's name and the date the timetable starts. Both appear on every export.
 
 Click **Save settings** when done. The app warns you if you leave with unsaved
 changes.
@@ -136,7 +141,7 @@ changes.
 ## 6. Data — the spreadsheet
 
 This is the main way to get your college's information in. You work with **one
-spreadsheet workbook** that has five tabs (sheets). You do everything in a
+spreadsheet workbook** that has six tabs (sheets), the last one optional. You do everything in a
 program you already know — Excel, Google Sheets, LibreOffice — and then upload
 the file.
 
@@ -150,7 +155,9 @@ On **Data → Upload & backup** there are two download buttons:
   imaginary "sample college", so you can see what good data looks like. Study
   it, then replace the sample rows with your own.
 
-### The five sheets
+### The six sheets
+
+Workbooks made before version 1.2 still work. The new columns and the sixth sheet are optional; add only the ones you need.
 
 **Combinations** — one row per *(semester + major + course type)*. The
 **Options** column lists the subject(s): a single subject if it is fixed, or
@@ -172,6 +179,9 @@ course type must be written the same way in both rows.
 | Periods per session | 1 for a normal class; 2 for a double period / practical | Optional (blank = 1) |
 | Room type | Blank for any ordinary room; *Lab* or *Seminar* to require that kind | Optional |
 | Paper title | A custom name for the printout; blank gives an automatic one | Optional |
+| Largest group size | The most students in one group, such as 15 for a lab. A bigger class is split into batches | Optional |
+| Same-time group | Any short word. Papers with the same word always meet at the same time (AEC A and AEC B) | Optional |
+| Fixed times | Where its classes must be, such as *Mon 3, Wed 4* | Optional |
 
 > **Why "Subject or Paper Name" and not just the department?** Because the name
 > students choose and the department that teaches it are sometimes different —
@@ -184,10 +194,20 @@ course type must be written the same way in both rows.
 > *DSC-9 Modern Poetry*). The app schedules all of them and never puts two at
 > the same time for the same students.
 
+> **One class for two groups?** Write both course types with a plus: *Major + CC*. The paper is taught once, and both sets of students attend.
+
+> **Pairs of subjects** (the CC of a three-year multidisciplinary student): in the Options column of Combinations, write *English + History*. Students who choose that option take both.
+
 **Teachers** — one row per teacher: their **initials** (which identify them
 everywhere in the app, so keep them unique), name, department, rank, the weekly
 **minimum classes they must get** (for CAS), their **maximum**, and an optional
-weekly **P-Day (off-day)**.
+weekly **P-Day (off-day)**. The rest are optional:
+
+- **Teaches other departments**: *yes* or blank. Then name them under **Other departments**, or leave that blank for any department.
+- **Papers they can teach**: blank means any paper of their department.
+- **Unavailable times**: such as *Mon 1-3, Fri*, for part-time and guest teachers. A day alone means the whole day.
+- **Max classes per day**: blank means no limit.
+- **Max classes in a row**: only for a teacher who differs from the college's usual number.
 
 **Enrolment** — how many students there are. A row with the Component and Option
 columns left blank is the **total strength** of a major. A row with them filled
@@ -197,7 +217,17 @@ options.
 
 **Rooms** — one row per room: its name, how many students it seats, and its type
 (Lecture, Lab, Seminar, or your own labels — these must match the "Room type"
-you used on the Papers sheet).
+you used on the Papers sheet). Optional:
+
+- **Home departments**: the departments this room belongs to. Their classes go there first, and other departments may use it when it is free.
+- **Only for home departments**: *yes* keeps everyone else out.
+- **Unavailable times**: such as *Tue 5, Sat*.
+
+**Courses offered** (optional) — what each department teaches, one row per course type: *English, Major, 20 classes*; *English, AEC, Semesters 1 and 3, 8 classes*.
+
+- **Min classes per week** is the least the timetable must give that course. The Check page warns you when it gets fewer. Use *ALL* as the course type for a minimum for the whole department.
+- Once a department has a row here, it offers **only** what is listed. If English cannot run an IDC, leave IDC out, and the app warns you if any student is given English as IDC.
+- A department with no rows here is taken to offer whatever its papers say.
 
 ### Uploading
 
@@ -218,7 +248,7 @@ work between computers.
 
 ## 7. Data → Edit tables — correcting data by hand
 
-Everything you uploaded appears here as five editable tables, one per sheet. Use
+Everything you uploaded appears here as six editable tables, one per sheet. Use
 this page for small fixes without re-uploading the whole spreadsheet:
 
 - Click any cell to change it. Names already in use are suggested as you type, so
@@ -249,6 +279,8 @@ Before building anything, this page does the arithmetic a human would do to sani
 - **Room capacity:** whether the big classes fit in the big rooms you have. For
   example, forty large classes a week cannot share one hall with thirty free
   periods. It also shows where a class must be split into sections.
+- **Classes per semester:** the departments table shows how many classes each department gets in every semester. The app works this out from your subject combinations and papers. To set a minimum of your own for one semester, add a *Courses offered* row with the course type *ALL* and that semester.
+- **Courses and minimums:** whether each department gets the least number of classes you stated, and whether any student is offered a course the department does not run.
 - **Reserve classes:** if there is spare room in the grid, how it could be
   handed out fairly.
 
@@ -306,6 +338,8 @@ How it works:
 5. **Change room** for the selected class from the list of rooms that are free
    at that time.
 
+Papers in the same **same-time group** move together, and a class with **fixed times** stays where the Papers sheet puts it.
+
 A banner at the top always tells you whether the whole timetable is currently
 clash-free.
 
@@ -330,7 +364,9 @@ department writes in *which teacher* takes each class.
    - a teacher put on their **P-Day (off-day)**,
    - a teacher **double-booked** at the same time,
    - a teacher given **more classes than their weekly maximum**,
-   - a teacher scheduled for too many classes **in a row** (you set the limit).
+   - a teacher scheduled for too many classes **in a row** (the limit is on the Week page, or in their own
+     row on the Teachers sheet),
+   - a teacher given a class at a time or in a paper they **cannot take**.
 4. A running table shows each teacher's class count against their CAS minimum,
    so you can see who still needs more classes.
 

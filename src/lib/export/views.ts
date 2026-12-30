@@ -9,7 +9,8 @@
 // exercised anywhere (browser page, API route, tests).
 
 import { gridFor } from "@/lib/model/breaks";
-import { TimeGrid } from "@/lib/model/types";
+import { periodTime, shortBreakAfter } from "@/lib/model/times";
+import { GeneralSettings, TimeGrid } from "@/lib/model/types";
 import type {
   AssignmentsDoc,
   Placement,
@@ -35,7 +36,8 @@ export type ViewTable = {
   title: string;
   sheetName: string;
   days: { name: string; periods: number; breakPeriods: number[] }[];
-  maxPeriods: number;
+  // the periods in order, with any short break between two of them (period null)
+  lines: { period: number | null; after: number; label: string }[];
   /** entries per cell, keyed "DayName|periodNumber" */
   cells: Map<string, CellEntry[]>;
 };
@@ -142,6 +144,14 @@ export function buildViewTable(
     .filter((d) => d.enabled)
     .map((d) => ({ name: d.name, periods: d.periods, breakPeriods: d.breakPeriods }));
   const maxPeriods = Math.max(0, ...days.map((d) => d.periods));
+  const lines = Array.from({ length: maxPeriods }, (_, i) => i + 1).flatMap((p) => {
+    const time = periodTime(grid, p);
+    const pause = p < maxPeriods ? shortBreakAfter(grid, p) : null;
+    return [
+      { period: p as number | null, after: p, label: time ? `P${p}\n${time}` : `P${p}` },
+      ...(pause ? [{ period: null, after: p, label: pause }] : []),
+    ];
+  });
 
   const cells = new Map<string, CellEntry[]>();
   draft.placements.forEach((p) => {
@@ -165,7 +175,7 @@ export function buildViewTable(
   });
   cells.forEach((list) => list.sort((a, b) => a.text.localeCompare(b.text)));
 
-  return { title: view.title, sheetName: view.sheetName, days, maxPeriods, cells };
+  return { title: view.title, sheetName: view.sheetName, days, lines, cells };
 }
 
 /* ---------- shared row/column walker for the renderers ---------- */
@@ -174,18 +184,29 @@ export type Orientation = "days-across" | "days-down";
 
 export type FlatTable = {
   title: string;
+  heading?: string; // college name and starting date, above every table
   sheetName: string;
   head: string[]; // first cell is the stub ("Period" / "Day")
   rows: string[][]; // rows[i][0] is the row label; cells are "\n"-joined entries
 };
 
+/** "Name of College · In effect from 1 July 2026", or undefined when neither is set. */
+export function printHeading(general: GeneralSettings): string | undefined {
+  const [y, m, d] = (general.startDate ?? "").split("-").map(Number);
+  const date =
+    y && m && d
+      ? new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
+      : "";
+  return [general.collegeName, date && `In effect from ${date}`].filter(Boolean).join(" · ") || undefined;
+}
+
 const BREAK = "— Break —";
 
 export function flattenTable(t: ViewTable, orientation: Orientation): FlatTable {
-  const periodNos = Array.from({ length: t.maxPeriods }, (_, i) => i + 1);
-  const cellText = (dayName: string, period: number, day: (typeof t.days)[number]) => {
+  const cellText = (day: (typeof t.days)[number], { period, after }: (typeof t.lines)[number]) => {
+    if (period === null) return after < day.periods ? BREAK : "";
     if (period > day.periods) return "";
-    const list = (t.cells.get(`${dayName}|${period}`) ?? []).map((e) => e.text);
+    const list = (t.cells.get(`${day.name}|${period}`) ?? []).map((e) => e.text);
     if (day.breakPeriods.includes(period)) list.unshift(BREAK);
     return list.join("\n");
   };
@@ -194,19 +215,13 @@ export function flattenTable(t: ViewTable, orientation: Orientation): FlatTable 
       title: t.title,
       sheetName: t.sheetName,
       head: ["Period", ...t.days.map((d) => d.name)],
-      rows: periodNos.map((p) => [
-        `P${p}`,
-        ...t.days.map((d) => cellText(d.name, p, d)),
-      ]),
+      rows: t.lines.map((line) => [line.label, ...t.days.map((d) => cellText(d, line))]),
     };
   }
   return {
     title: t.title,
     sheetName: t.sheetName,
-    head: ["Day", ...periodNos.map((p) => `P${p}`)],
-    rows: t.days.map((d) => [
-      d.name,
-      ...periodNos.map((p) => cellText(d.name, p, d)),
-    ]),
+    head: ["Day", ...t.lines.map((line) => line.label)],
+    rows: t.days.map((d) => [d.name, ...t.lines.map((line) => cellText(d, line))]),
   };
 }

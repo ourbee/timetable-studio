@@ -16,6 +16,8 @@ import {
 } from "@/lib/model/types";
 import { breaksOn, teachingDays } from "@/lib/model/breaks";
 import { headcounts, paperFinder, rowMajors } from "@/lib/model/lookup";
+import { isAway, maxInRow, namedFor, planningData, roomOpenTo, teachesDepartment, teachesPaper } from "@/lib/model/staffing";
+import { covers, parseTimes } from "@/lib/model/times";
 import { Claim, Section, SolveInput } from "./types";
 
 export type PlanResult = {
@@ -49,11 +51,10 @@ export function buildPlan(
     const majors = majorsOf(c);
     if (majors.length === 0) return;
     c.options.forEach((subject) => {
-      const papers = findPapers(subject, c.component, c.semester);
-      if (papers.length === 0) {
-        warnings.push(`Skipped: no paper for ${subject} as ${c.component} (Sem ${c.semester}).`);
-        return;
-      }
+      const { papers, missing } = findPapers(subject, c.component, c.semester);
+      missing.forEach((m) =>
+        warnings.push(`Skipped: no paper for ${m} as ${c.component} (Sem ${c.semester}).`)
+      );
       // the option's students attend every paper it runs
       papers.forEach((paper) => {
         const key = normName(paper.name);
@@ -90,21 +91,29 @@ export function buildPlan(
 
   claimsByPaper.forEach((claims, paperKey) => {
     const paper = data.papers.find((p) => normName(p.name) === paperKey)!;
-    const pool = paper.roomType
-      ? data.rooms.filter((r) => normName(r.type) === normName(paper.roomType))
-      : data.rooms;
+    const pool = data.rooms.filter(
+      (r) =>
+        (!paper.roomType || normName(r.type) === normName(paper.roomType)) &&
+        roomOpenTo(r, paper.department)
+    );
     const caps = pool.map((r) => r.capacity).sort((a, b) => b - a);
-    const cap = caps[0] ?? 0;
-    if (cap === 0) {
+    const largest = caps[0] ?? 0;
+    if (largest === 0) {
       warnings.push(
         paper.roomType
-          ? `Skipped "${paper.name}": no room of type "${paper.roomType}" exists.`
-          : `Skipped "${paper.name}": the Rooms sheet is empty.`
+          ? `Skipped "${paper.name}": ${paper.department} has no room of type "${paper.roomType}" to use.`
+          : `Skipped "${paper.name}": ${paper.department} has no room to use.`
       );
       return;
     }
 
-    // split any single claim bigger than the biggest room into parts
+    // split any single claim that is too big for the room, or for the paper's
+    // own limit (a lab batch), into parts
+    const cap = paper.maxGroup ? Math.min(largest, paper.maxGroup) : largest;
+    if (paper.maxGroup && claims.some((c) => c.attendees === null))
+      warnings.push(
+        `${paper.name}: groups of at most ${paper.maxGroup} need student numbers. Add them on the Enrolment sheet, or it runs as one class.`
+      );
     const units: Claim[] = [];
     claims.forEach((cl) => {
       if (cl.attendees !== null && cl.attendees > cap) {
@@ -116,9 +125,10 @@ export function buildPlan(
             part: String.fromCharCode(65 + i),
           });
         }
-        warnings.push(
-          `${paper.name}: ${cl.major} (${cl.attendees} students) exceeds the largest room (${cap}) — split into ${parts} parts.`
-        );
+        if (cl.attendees > largest)
+          warnings.push(
+            `${paper.name}: ${cl.major} (${cl.attendees} students) exceeds the largest room (${largest}) — split into ${parts} parts.`
+          );
       } else {
         units.push(cl);
       }
@@ -127,7 +137,7 @@ export function buildPlan(
 
     // Start generously merged; relieveBigRooms() opens parallel sections
     // wherever that would leave too many classes fighting for too few halls.
-    const packCap = caps.length >= 2 ? Math.max(caps[1], Math.ceil(cap / 2)) : cap;
+    const packCap = Math.min(cap, caps.length >= 2 ? Math.max(caps[1], Math.ceil(largest / 2)) : largest);
     drafts.push({
       paper,
       units,
@@ -141,6 +151,9 @@ export function buildPlan(
 
   const sections: Section[] = [];
   drafts.forEach(({ paper, bins }) => {
+    const fixed = parseTimes(paper.fixedTimes).times.flatMap((t) =>
+      t.period === null ? [] : [{ day: t.day, period: t.period }]
+    );
     bins.forEach((bin, i) => {
       const known = bin.claims.filter((c) => c.attendees !== null);
       sections.push({
@@ -154,22 +167,51 @@ export function buildPlan(
         roomType: paper.roomType,
         size: known.length > 0 ? known.reduce((s, c) => s + (c.attendees as number), 0) : null,
         claims: bin.claims,
+        together: paper.sameTime ? normName(paper.sameTime) : undefined,
+        fixed: fixed.length > 0 ? fixed.slice(0, paper.sessionsPerWeek) : undefined,
       });
     });
   });
+  warnings.push(...checkTogether(sections));
 
   /* --- solver environment (days, rooms, department availability) --- */
   const input = buildEnvironment(sections, data, grid, general);
 
-  const deptsInUse = new Set(sections.map((s) => normName(s.department)));
-  deptsInUse.forEach((dept) => {
-    if (data.teachers.some((t) => normName(t.department) === dept)) return;
-    warnings.push(
-      `Department "${sections.find((s) => normName(s.department) === dept)!.department}" has no teachers — its concurrency is not limited in this draft.`
-    );
+  new Set(sections.map((s) => s.department)).forEach((dept) => {
+    if (data.teachers.some((t) => namedFor(t, dept))) return;
+    warnings.push(`Department "${dept}" has no teachers, so nothing limits how many of its classes run at once.`);
+  });
+  sections.forEach((s) => {
+    if (input.staff.eligible[s.id] && !someoneListed(data, s))
+      warnings.push(`No teacher's list of papers includes "${s.paper}", so any ${s.department} teacher is assumed.`);
   });
 
   return { sections, input, warnings, semestersPlanned };
+}
+
+// Classes that are to meet at the same time must be able to: equally many a
+// week, and no student in two of them. Otherwise the label is dropped.
+function checkTogether(sections: Section[]): string[] {
+  const warnings: string[] = [];
+  const groups = new Map<string, Section[]>();
+  sections.forEach((s) => {
+    if (s.together) groups.set(s.together, [...(groups.get(s.together) ?? []), s]);
+  });
+  groups.forEach((group, label) => {
+    const [first] = group;
+    const uneven = group.find(
+      (s) => s.sessionsPerWeek !== first.sessionsPerWeek || s.periodsPerSession !== first.periodsPerSession
+    );
+    let why = uneven && `"${first.paper}" and "${uneven.paper}" do not have the same number and length of classes`;
+    for (let i = 0; !why && i < group.length; i++)
+      for (let j = i + 1; !why && j < group.length; j++)
+        if (sectionsClash(group[i], group[j]))
+          why = `some students take both "${group[i].paper}" and "${group[j].paper}"`;
+    if (!why && group.length > 1) return;
+    group.forEach((s) => (s.together = undefined));
+    if (why) warnings.push(`Same-time group "${label}" is ignored: ${why}.`);
+  });
+  return warnings;
 }
 
 /* ---------- Section sizes vs the rooms that exist ---------- */
@@ -191,10 +233,6 @@ function pack(units: Claim[], packCap: number) {
   return bins;
 }
 
-export function weeklyTeachingPeriods(grid: TimeGrid, semester: number | null = null): number {
-  return teachingDays(grid, semester).reduce((s, d) => s + d.periods.length, 0);
-}
-
 export type RoomPressure = {
   roomType: string; // "" = counting every room
   over: number; // classes with MORE students than this…
@@ -203,14 +241,24 @@ export type RoomPressure = {
   available: number; // periods per week those rooms offer
 };
 
+/** Periods a week in which a room can be used. */
+export function openPeriods(room: Datasets["rooms"][number], grid: TimeGrid): number {
+  const { times } = parseTimes(room.unavailable);
+  return teachingDays(grid, null).reduce(
+    (s, d) => s + d.periods.filter((p) => !covers(times, d.day, p)).length,
+    0
+  );
+}
+
 type RoomNeed = { size: number; roomType: string; periods: number };
 
 /** For every room size: do the classes too big for it fit the rooms above it? */
 export function roomPressure(
   needs: RoomNeed[],
   rooms: Datasets["rooms"],
-  weeklyPeriods: number
+  grid: TimeGrid
 ): RoomPressure[] {
+  const open = new Map(rooms.map((r) => [r, openPeriods(r, grid)]));
   const out: RoomPressure[] = [];
   const types = new Set(["", ...needs.map((n) => normName(n.roomType))]);
   types.forEach((type) => {
@@ -228,7 +276,7 @@ export function roomPressure(
         needed: asking
           .filter((n) => over === 0 || n.size > over)
           .reduce((s, n) => s + n.periods, 0),
-        available: fits.length * weeklyPeriods,
+        available: fits.reduce((s, r) => s + open.get(r)!, 0),
       });
     });
   });
@@ -253,14 +301,13 @@ function relieveBigRooms(
   data: Datasets,
   grid: TimeGrid
 ) {
-  const weekly = weeklyTeachingPeriods(grid);
   const load = new Map<string, number>(); // department → classes per week
   drafts.forEach((d) => {
     const dept = normName(d.paper.department);
     load.set(dept, (load.get(dept) ?? 0) + d.bins.length * d.paper.sessionsPerWeek);
   });
   const ceiling = (dept: string) => {
-    const own = data.teachers.filter((t) => normName(t.department) === dept);
+    const own = data.teachers.filter((t) => namedFor(t, dept));
     return own.length === 0 ? Infinity : own.reduce((s, t) => s + t.maxPerWeek, 0);
   };
   const spare = (dept: string) => ceiling(dept) - (load.get(dept) ?? 0);
@@ -273,7 +320,7 @@ function relieveBigRooms(
         periods: d.paper.sessionsPerWeek * d.paper.periodsPerSession,
       }))
     );
-    const tight = roomPressure(needs, data.rooms, weekly).filter(
+    const tight = roomPressure(needs, data.rooms, grid).filter(
       (p) => p.over > 0 && p.needed > p.available * COMFORTABLE
     );
 
@@ -307,10 +354,11 @@ function relieveBigRooms(
 // the same rules as the solver did.
 export function buildEnvironment(
   sections: Section[],
-  data: Datasets,
+  allData: Datasets,
   grid: TimeGrid,
   general: GeneralSettings
 ): SolveInput {
+  const data = planningData(allData, general);
   const days = teachingDays(grid, null);
   const breaks: SolveInput["breaks"] = {};
   new Set(sections.map((s) => s.semester)).forEach((semester) => {
@@ -319,18 +367,24 @@ export function buildEnvironment(
     );
   });
 
-  const deptAvailability: Record<string, Record<string, number>> = {};
-  const deptsInUse = new Set(sections.map((s) => normName(s.department)));
-  deptsInUse.forEach((dept) => {
-    const teachers = data.teachers.filter((t) => normName(t.department) === dept);
-    const perDay: Record<string, number> = {};
-    days.forEach(({ day }) => {
-      perDay[day] =
-        teachers.length === 0
-          ? Number.MAX_SAFE_INTEGER // no teacher data: don't block the solver, feasibility already warns
-          : teachers.filter((t) => normName(t.offDay) !== normName(day)).length;
-    });
-    deptAvailability[dept] = perDay;
+  const teachers = data.teachers.map((t) => {
+    const away = isAway(t);
+    return {
+      away: new Set(
+        days.flatMap(({ day, periods }) => periods.filter((p) => away(day, p)).map((p) => `${day}|${p}`))
+      ),
+      maxPerDay: t.maxPerDay ?? 0,
+      maxInRow: maxInRow(t, general),
+    };
+  });
+  const eligible: SolveInput["staff"]["eligible"] = {};
+  sections.forEach((s) => {
+    // no teacher data: don't block the solver, the feasibility check already warns
+    if (!data.teachers.some((t) => namedFor(t, s.department))) return;
+    const listed = someoneListed(data, s);
+    eligible[s.id] = data.teachers.flatMap((t, i) =>
+      teachesDepartment(t, s.department) && (!listed || teachesPaper(t, s.paper, subjectOf(data, s))) ? [i] : []
+    );
   });
 
   return {
@@ -338,10 +392,20 @@ export function buildEnvironment(
     rooms: data.rooms,
     days,
     breaks,
-    deptAvailability,
+    staff: { teachers, eligible },
     onePaperSessionPerDay: general.onePaperSessionPerDay,
+    avoidLongGaps: general.avoidLongGaps ?? true,
   };
 }
+
+const subjectOf = (data: Datasets, s: Section): string =>
+  data.papers.find((p) => normName(p.name) === normName(s.paper))?.subject ?? "";
+
+/** Does any teacher of the department take this paper, going by their lists? */
+const someoneListed = (data: Datasets, s: Section): boolean =>
+  data.teachers.some(
+    (t) => teachesDepartment(t, s.department) && teachesPaper(t, s.paper, subjectOf(data, s))
+  );
 
 /* ---------- Clash logic (also reused by the future editor) ---------- */
 

@@ -7,10 +7,10 @@
 // "can a timetable exist at all — and if not, exactly why?"
 //
 // Key modelling notes:
-//  - Demand is computed as a RANGE. Lower bound: every paper runs as one
-//    merged class shared by all cohorts that need it (split only when no room
-//    is big enough). Upper bound: every cohort gets its own separate class.
-//    Reality will sit in between, chosen during section planning (Stage 5).
+//  - Demand is what the section planner will really schedule: shared classes
+//    already merged or split to suit the rooms and teachers. Judging some worst
+//    case instead (every cohort taught separately) raises alarms about
+//    departments that turn out fine.
 //  - Departments are the unit of supply (the master timetable allocates slots
 //    to departments; they assign teachers internally). A department's CAS
 //    floor is the sum of its teachers' CAS minimum weekly classes.
@@ -28,7 +28,9 @@ import {
   normName,
 } from "./types";
 import { teachingDays } from "./breaks";
+import { countsFor, isWhole, offeredIn, offeringConflicts, offeringName, offers } from "./offerings";
 import { headcounts, paperFinder, rowMajors } from "./lookup";
+import { isAway, namedFor, planningData, roomOpenTo, teachesDepartment } from "./staffing";
 import { buildPlan, roomPressure } from "@/lib/solver/plan";
 
 /* ---------- Report shapes ---------- */
@@ -58,8 +60,10 @@ export type DeptReport = {
   teacherCount: number;
   casFloor: number;
   ceiling: number;
-  demandMin: number;
-  demandMax: number;
+  helperCount: number; // teachers of other departments who can take its classes
+  demand: number; // classes per week in the timetable the app will make
+  bySemester: Record<number, number>; // the same, semester by semester
+  required: number; // least classes its Courses offered rows ask for
   supplyBound: number; // off-day-aware upper bound on weekly classes
   verdict: Verdict;
   messages: string[];
@@ -69,7 +73,7 @@ export type ReserveRow = {
   department: string;
   teacherCount: number;
   casFloor: number;
-  demandMin: number;
+  demand: number;
   shortfall: number; // step 1: reserves required to reach the CAS floor
   proportionalExtra: number; // step 2
   finalExtra: number; // step 3
@@ -117,21 +121,22 @@ function teachingPeriods(grid: TimeGrid, semester: number | null) {
   return teachingDays(grid, semester).map((d) => ({ day: d.day, teachingPeriods: d.periods.length }));
 }
 
-function largestRoomFor(rooms: Datasets["rooms"], roomType: string): number {
+function largestRoomFor(rooms: Datasets["rooms"], roomType: string, department: string): number {
   // Blank room type = any room will do; a named type restricts the pool.
-  const pool = roomType
-    ? rooms.filter((r) => normName(r.type) === normName(roomType))
-    : rooms;
+  const pool = rooms.filter(
+    (r) => (!roomType || normName(r.type) === normName(roomType)) && roomOpenTo(r, department)
+  );
   return pool.reduce((m, r) => Math.max(m, r.capacity), 0);
 }
 
 /* ---------- The checker ---------- */
 
 export function computeFeasibility(
-  data: Datasets,
+  allData: Datasets,
   grid: TimeGrid,
   general: GeneralSettings
 ): FeasibilityReport {
+  const data = planningData(allData, general);
   const notes: Note[] = [];
   const note = (severity: Verdict, message: string) => notes.push({ severity, message });
 
@@ -180,8 +185,12 @@ export function computeFeasibility(
     const majors = majorsOf(c);
     if (majors.length === 0) return;
     c.options.forEach((subject) => {
-      const papers = findPapers(subject, c.component, c.semester);
-      if (papers.length === 0) missingPapers.add(`${subject} as ${c.component} (Sem ${c.semester})`);
+      const { papers, missing } = findPapers(subject, c.component, c.semester);
+      missing.forEach((m) => {
+        // when the department does not offer it at all, that is said instead
+        if (offers(data, m, c.component, c.semester))
+          missingPapers.add(`${m} as ${c.component} (Sem ${c.semester})`);
+      });
       papers.forEach((paper) => {
         const key = normName(paper.name);
         const d = demands.get(key) ?? {
@@ -209,19 +218,21 @@ export function computeFeasibility(
     note("error", `No paper exists for ${m} — the Papers sheet must cover it before a timetable can include it.`)
   );
 
-  /* --- Splits + per-paper session range --- */
+  offeringConflicts(data, semestersChecked).forEach((m) => note("warning", m));
+
+  /* --- Splits + the least each department must teach --- */
   const splits: SplitNote[] = [];
-  const perDept = new Map<string, { min: number; max: number; minPeriods: number }>();
+  const least = new Map<string, number>(); // department → classes, with everything merged
   let unknownAttendees = false;
 
   demands.forEach((d) => {
-    const cap = largestRoomFor(data.rooms, d.roomType);
+    const cap = largestRoomFor(data.rooms, d.roomType, d.department);
     if (cap === 0) {
       note(
         "error",
         d.roomType
-          ? `Paper "${d.paperName}" needs a room of type "${d.roomType}", but no such room exists.`
-          : `Paper "${d.paperName}" has nowhere to meet — the Rooms sheet is empty.`
+          ? `Paper "${d.paperName}" needs a room of type "${d.roomType}", but ${d.department} has no such room to use.`
+          : `Paper "${d.paperName}" has nowhere to meet: ${d.department} has no room to use.`
       );
       return;
     }
@@ -231,11 +242,6 @@ export function computeFeasibility(
 
     const mergedSections = Math.max(1, Math.ceil(totalAttendees / cap));
     const min = d.sessionsPerWeek * mergedSections;
-    const max = d.claims.reduce(
-      (s, c) => s + d.sessionsPerWeek * Math.max(1, Math.ceil((c.attendees ?? 1) / cap)),
-      0
-    );
-
     if (mergedSections > 1) {
       splits.push({
         paper: d.paperName,
@@ -249,11 +255,8 @@ export function computeFeasibility(
       });
     }
 
-    const cur = perDept.get(normName(d.department)) ?? { min: 0, max: 0, minPeriods: 0 };
-    cur.minPeriods += min * d.periodsPerSession;
-    cur.min += min;
-    cur.max += max;
-    perDept.set(normName(d.department), cur);
+    const dept = normName(d.department);
+    least.set(dept, (least.get(dept) ?? 0) + min);
   });
 
   if (unknownAttendees) {
@@ -283,7 +286,7 @@ export function computeFeasibility(
         let heaviest = { sessions: 0, periods: 0 };
         c.options.forEach((subject) => {
           const load = { sessions: 0, periods: 0 };
-          findPapers(subject, c.component, c.semester).forEach((p) => {
+          findPapers(subject, c.component, c.semester).papers.forEach((p) => {
             load.sessions += p.sessionsPerWeek;
             load.periods += p.sessionsPerWeek * p.periodsPerSession;
             if (general.onePaperSessionPerDay && p.sessionsPerWeek > enabledDayCount) {
@@ -325,84 +328,158 @@ export function computeFeasibility(
     });
   });
 
-  /* --- Departments: CAS floors vs demand --- */
+  /* --- What the app will actually schedule --- */
+  const planned = buildPlan(data, grid, general).sections;
+  const demandOf = new Map<string, { classes: number; periods: number; bySemester: Record<number, number> }>();
+  planned.forEach((x) => {
+    const d = demandOf.get(normName(x.department)) ?? { classes: 0, periods: 0, bySemester: {} };
+    d.bySemester[x.semester] = (d.bySemester[x.semester] ?? 0) + x.sessionsPerWeek;
+    d.classes += x.sessionsPerWeek;
+    d.periods += x.sessionsPerWeek * x.periodsPerSession;
+    demandOf.set(normName(x.department), d);
+  });
+
+  const componentOf = new Map(data.papers.map((p) => [normName(p.name), p.component]));
+
+  /* --- Departments: teachers vs classes --- */
   const deptNames = new Map<string, string>(); // norm → display
   data.teachers.forEach((t) => deptNames.set(normName(t.department), t.department));
   demands.forEach((d) => {
     if (!deptNames.has(normName(d.department))) deptNames.set(normName(d.department), d.department);
   });
 
+  // what one teacher can give in a week, once their time away is taken out
+  const weekOf = new Map(
+    data.teachers.map((t) => {
+      const away = isAway(t);
+      const perDay = teachingDays(grid, null).map((d) => {
+        const free = d.periods.filter((p) => !away(d.day, p)).length;
+        return t.maxPerDay ? Math.min(free, t.maxPerDay) : free;
+      });
+      return [t, perDay.reduce((x, y) => x + y, 0)] as const;
+    })
+  );
+  const sum = (list: Datasets["teachers"], of: (t: Datasets["teachers"][number]) => number) =>
+    list.reduce((x, t) => x + of(t), 0);
+
   const departments: DeptReport[] = [];
   deptNames.forEach((display, key) => {
     const teachers = data.teachers.filter((t) => normName(t.department) === key);
-    const casFloor = teachers.reduce((s, t) => s + t.casMinPerWeek, 0);
-    const ceiling = teachers.reduce((s, t) => s + t.maxPerWeek, 0);
-    const demand = perDept.get(key) ?? { min: 0, max: 0, minPeriods: 0 };
-
-    // Off-day-aware bound: on each day the department can run at most
-    // (teachers not on off-day) parallel classes in each period.
-    const teachingPeriodsFree = dayList.reduce((s, d) => {
-      const available = teachers.filter((t) => normName(t.offDay) !== normName(d.day)).length;
-      return s + d.teachingPeriods * available;
-    }, 0);
-    const supplyBound = Math.min(ceiling || Infinity, teachingPeriodsFree);
+    const helpers = data.teachers.filter(
+      (t) => normName(t.department) !== key && teachesDepartment(t, display)
+    );
+    const all = [...teachers, ...helpers];
+    const casFloor = sum(teachers, (t) => t.casMinPerWeek);
+    const ceiling = sum(teachers, (t) => t.maxPerWeek);
+    const most = sum(all, (t) => t.maxPerWeek);
+    const freePeriods = sum(all, (t) => weekOf.get(t)!);
+    const demand = demandOf.get(key) ?? { classes: 0, periods: 0, bySemester: {} };
+    const who =
+      `its ${teachers.length} teacher${teachers.length === 1 ? "" : "s"}` +
+      (helpers.length > 0 ? ` and ${helpers.length} from other departments` : "");
 
     const messages: string[] = [];
     let verdict: Verdict = "ok";
 
-    if (teachers.length === 0) {
+    if (!data.teachers.some((t) => namedFor(t, display))) {
       verdict = "error";
-      messages.push(`No teachers are recorded for ${display}, yet its papers demand ${demand.min}–${demand.max} classes/week.`);
+      messages.push(`No teachers are recorded for ${display}, yet it has ${demand.classes} classes a week.`);
     } else {
-      if (demand.min > ceiling) {
+      if ((least.get(key) ?? 0) > most) {
         verdict = "error";
         messages.push(
-          `Even with every shared class merged, ${display} must teach ${demand.min} classes/week, but its ${teachers.length} teacher(s) can supply at most ${ceiling}. Add teachers or reduce sessions.`
+          `Even with every shared class merged, ${display} must teach ${least.get(key)} classes a week, but ${who} can take at most ${most}. Add teachers or reduce sessions.`
         );
-      } else if (demand.max > ceiling) {
+      } else if (demand.classes > most) {
         verdict = "warning";
         messages.push(
-          `If every cohort gets a separate class, ${display} needs ${demand.max}/week — above its ceiling of ${ceiling}. Shared classes must be merged for this department.`
+          `${display} will have ${demand.classes} classes a week, but ${who} can take at most ${most}. Raise a maximum or add a teacher.`
         );
       }
-      if (demand.minPeriods > teachingPeriodsFree) {
+      if (demand.periods > freePeriods) {
         verdict = "error";
         messages.push(
-          `After off-days ${display}'s teachers have ${teachingPeriodsFree} free periods a week — below the ${demand.minPeriods} its classes need.`
+          `${display} needs ${demand.periods} periods a week, but ${who} are free for only ${freePeriods} after days off and other limits.`
         );
       }
-      if (casFloor > demand.max) {
-        if (verdict === "ok") verdict = "warning";
-        messages.push(
-          `CAS shortfall: teachers need ${casFloor} classes/week in total, but the curriculum only generates ${demand.min}–${demand.max}. Reserve classes are proposed below.`
-        );
-      }
+      // told once for all departments, further down
+      if (casFloor > demand.classes && verdict === "ok") verdict = "warning";
     }
 
+    // the least each course must get, as the department states it
+    const rows = (data.offerings ?? []).filter((o) => normName(o.department) === key && o.minPerWeek > 0);
+    rows.forEach((o) => {
+      const gets = planned
+        .filter((x) => normName(x.department) === key && countsFor(o, componentOf.get(normName(x.paper)) ?? "", x.semester))
+        .reduce((n, x) => n + x.sessionsPerWeek, 0);
+      if (gets >= o.minPerWeek) return;
+      if (verdict === "ok") verdict = "warning";
+      messages.push(
+        `${offeringName(o)} will have ${gets} classes a week, fewer than the ${o.minPerWeek} it needs. Add papers or sessions, or check that students can choose it.`
+      );
+    });
+    const total = (list: typeof rows) => list.reduce((n, o) => n + o.minPerWeek, 0);
+    const whole = rows.filter(isWhole);
+
     departments.push({
+      required: Math.max(
+        total(rows.filter((o) => !isWhole(o))),
+        total(whole.filter((o) => offeredIn(o).length > 0)), // semester by semester
+        ...whole.map((o) => o.minPerWeek)
+      ),
       department: display,
       teacherCount: teachers.length,
+      helperCount: helpers.length,
       casFloor,
       ceiling,
-      demandMin: demand.min,
-      demandMax: demand.max,
-      supplyBound: Number.isFinite(supplyBound) ? supplyBound : 0,
+      demand: demand.classes,
+      bySemester: demand.bySemester,
+      supplyBound: Math.min(most || Infinity, freePeriods),
       verdict,
       messages,
     });
   });
   departments.sort((a, b) => a.department.localeCompare(b.department));
+  const short = departments.filter((d) => d.teacherCount > 0 && d.casFloor > d.demand);
+  if (short.length > 0)
+    note(
+      "warning",
+      `CAS minimums: the timetable will have fewer classes than the teachers need in ${short
+        .map((d) => `${d.department} (${d.demand} of ${d.casFloor})`)
+        .join(", ")}. The table of reserve classes below proposes how to make up the rest.`
+    );
+
+  // Teachers shared between departments cannot be counted in full for each: also
+  // compare each group of departments that share teachers with everyone in it.
+  const group = new Map([...deptNames.keys()].map((k) => [k, k]));
+  const root = (k: string): string => (group.get(k) === k ? k : root(group.get(k)!));
+  data.teachers.forEach((t) =>
+    deptNames.forEach((display, key) => {
+      if (teachesDepartment(t, display)) group.set(root(key), root(normName(t.department)));
+    })
+  );
+  new Set([...deptNames.keys()].map(root)).forEach((lead) => {
+    const keys = [...deptNames.keys()].filter((k) => root(k) === lead);
+    if (keys.length < 2) return;
+    const need = keys.reduce((x, k) => x + (demandOf.get(k)?.classes ?? 0), 0);
+    const give = sum(data.teachers.filter((t) => keys.includes(normName(t.department))), (t) => t.maxPerWeek);
+    if (need > give)
+      note(
+        "warning",
+        `${keys.map((k) => deptNames.get(k)).join(", ")} share teachers. Together they have ${need} classes a week, but all their teachers can take at most ${give}.`
+      );
+  });
 
   /* --- Reserve-class proposal (the agreed three-step policy) --- */
-  const totalDemandMin = departments.reduce((s, d) => s + d.demandMin, 0);
+  const totalDemand = departments.reduce((s, d) => s + d.demand, 0);
   const reserves: ReserveRow[] = departments
     .filter((d) => d.teacherCount > 0)
     .map((d) => ({
       department: d.department,
       teacherCount: d.teacherCount,
       casFloor: d.casFloor,
-      demandMin: d.demandMin,
-      shortfall: Math.max(0, d.casFloor - d.demandMin),
+      demand: d.demand,
+      shortfall: Math.max(0, d.casFloor - d.demand),
       proportionalExtra: 0,
       finalExtra: 0,
       total: 0,
@@ -410,13 +487,13 @@ export function computeFeasibility(
     }));
 
   const requiredReserves = reserves.reduce((s, r) => s + r.shortfall, 0);
-  let leftover = Math.max(0, slots.roomSlots - totalDemandMin - requiredReserves);
+  let leftover = Math.max(0, slots.roomSlots - totalDemand - requiredReserves);
 
   // Step 2: share leftover in proportion to faculty strength (capped by what
   // each department can still take: ceiling and off-day bound).
   const headroom = (r: ReserveRow) => {
     const dept = departments.find((d) => d.department === r.department)!;
-    const already = r.demandMin + r.shortfall + r.proportionalExtra + r.finalExtra;
+    const already = r.demand + r.shortfall + r.proportionalExtra + r.finalExtra;
     return Math.max(0, Math.min(dept.ceiling, dept.supplyBound) - already);
   };
   const totalTeachers = reserves.reduce((s, r) => s + r.teacherCount, 0);
@@ -446,12 +523,12 @@ export function computeFeasibility(
   // The planner has already sized every class for the rooms that exist, as far
   // as each department's teachers allow. What is still too tight here will
   // leave classes without a room, whatever the solver tries.
-  const planned = buildPlan(data, grid, general).sections.map((x) => ({
+  const needs = planned.map((x) => ({
     size: x.size ?? 0,
     roomType: x.roomType,
     periods: x.sessionsPerWeek * x.periodsPerSession,
   }));
-  const pressure = roomPressure(planned, data.rooms, weeklySlots);
+  const pressure = roomPressure(needs, data.rooms, grid);
   const describe = (p: (typeof pressure)[number]) => {
     const kind = p.roomType ? `${p.roomType.toLowerCase()} classes` : "classes";
     const which =
@@ -462,14 +539,14 @@ export function computeFeasibility(
       p.rooms.length <= 4 ? p.rooms.join(", ") : `the ${p.rooms.length} rooms that can hold them`;
     return `${which} need ${p.needed} periods a week, but ${where} can give only ${p.available}`;
   };
-  const short = pressure.filter((p) => p.needed > p.available);
-  short.forEach((p) =>
+  const tooFew = pressure.filter((p) => p.needed > p.available);
+  tooFew.forEach((p) =>
     note(
       "error",
       `${describe(p)}. About ${p.needed - p.available} would be left without a room — add a room of that size, or teachers so the classes can be split.`
     )
   );
-  if (short.length === 0) {
+  if (tooFew.length === 0) {
     const tightest = pressure
       .filter((p) => p.needed > p.available * 0.9)
       .sort((a, b) => b.needed / b.available - a.needed / a.available)[0];

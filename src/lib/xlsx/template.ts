@@ -49,7 +49,7 @@ export async function buildTemplateWorkbook(demo: Datasets | null): Promise<Blob
   const lines: string[] = [
     "TIMETABLE STUDIO — DATA WORKBOOK",
     "",
-    "Fill the five sheets below, then upload this file on the Import page.",
+    "Fill the first five sheets below (the sixth, Courses offered, is optional), then upload this file on the Import page.",
     "The app checks everything and explains any problem in plain language before saving.",
     demo
       ? "This copy is PREFILLED with a complete sample college — study it, then replace with your own data."
@@ -81,16 +81,25 @@ export async function buildTemplateWorkbook(demo: Datasets | null): Promise<Blob
       return [
         p.subject || p.department, p.component, p.department, p.semester,
         p.sessionsPerWeek, p.periodsPerSession, p.roomType, title,
+        p.maxGroup || "", p.sameTime ?? "", p.fixedTimes ?? "",
       ];
     }) : []);
   addDataSheet(wb, SHEETS.teachers.name, SHEETS.teachers.headers,
     d ? d.teachers.map((t) => [
       t.initials, t.name, t.department, t.rank, t.casMinPerWeek, t.maxPerWeek, t.offDay,
+      t.multiDept ? "Yes" : "", (t.otherDepartments ?? []).join(", "), (t.papers ?? []).join(", "),
+      t.unavailable ?? "", t.maxPerDay || "", t.maxInRow || "",
     ]) : []);
   addDataSheet(wb, SHEETS.enrolment.name, SHEETS.enrolment.headers,
     d ? d.enrolment.map((e) => [e.semester, e.major, e.component, e.option, e.students]) : []);
   addDataSheet(wb, SHEETS.rooms.name, SHEETS.rooms.headers,
-    d ? d.rooms.map((r) => [r.room, r.capacity, r.type]) : []);
+    d ? d.rooms.map((r) => [
+      r.room, r.capacity, r.type,
+      (r.homeDepartments ?? []).join(", "), r.homeOnly ? "Yes" : "", r.unavailable ?? "",
+    ]) : []);
+
+  addDataSheet(wb, SHEETS.offerings.name, SHEETS.offerings.headers,
+    d ? (d.offerings ?? []).map((o) => [o.department, o.component, o.semesters, o.minPerWeek || ""]) : []);
 
   const buffer = await wb.xlsx.writeBuffer();
   return new Blob([buffer], {

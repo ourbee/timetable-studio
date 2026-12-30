@@ -282,14 +282,27 @@ export default function EditorPage() {
       });
       return;
     }
-    const moved: Placement = { sectionId, session, day, period, room: check.room };
+    // classes that must run at the same time come along
+    const { moves } = check;
+    const held = moves.find((m) => locks.has(keyOf(m)));
+    if (held) {
+      setNotice({
+        kind: "err",
+        text: `“${sectionById.get(held.sectionId)?.label}” must meet at the same time and is locked. Unlock it first.`,
+      });
+      return;
+    }
+    const moving = new Set(moves.map(keyOf));
+    const others = moves.slice(1).map((m) => `“${sectionById.get(m.sectionId)?.label}” (room ${m.room})`);
     remember();
-    setPlacements((pls) => [...pls.filter((p) => keyOf(p) !== selected), moved]);
-    setUnplaced((u) => u.filter((x) => keyOf(x) !== selected));
+    setPlacements((pls) => [...pls.filter((p) => !moving.has(keyOf(p))), ...moves]);
+    setUnplaced((u) => u.filter((x) => !moving.has(keyOf(x))));
     setSelected(null);
     setNotice({
       kind: "ok",
-      text: `Moved “${section.label}” to ${day} P${period} (room ${check.room}).`,
+      text:
+        `Moved “${section.label}” to ${day} P${period} (room ${check.room})` +
+        (others.length > 0 ? `, together with ${others.join(" and ")}.` : "."),
     });
   }
 
@@ -586,7 +599,9 @@ export default function EditorPage() {
       {violations.length > 0 && (
         <NoticeBox tone="error">
           <p className="font-semibold">
-            Clashes on the board. This usually means the data changed after the timetable was made.
+            {stale
+              ? "Clashes on the board. This usually means the data changed after the timetable was made."
+              : "Clashes on the board."}
           </p>
           <FoldedList items={violations} />
         </NoticeBox>

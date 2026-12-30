@@ -9,7 +9,7 @@
 
 import ExcelJS from "exceljs";
 import {
-  CombinationRow, Datasets, EnrolmentRow, PaperRow, RoomRow, TeacherRow,
+  CombinationRow, Datasets, EnrolmentRow, OfferingRow, PaperRow, RoomRow, TeacherRow,
   paperDisplayName,
 } from "@/lib/model/types";
 import { SHEETS, SheetId, normHeader, sheetAliases, sheetOptional } from "./sheets";
@@ -28,6 +28,9 @@ function toInt(s: string): number {
   const n = Number(s);
   return Number.isFinite(n) ? Math.trunc(n) : NaN;
 }
+
+const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+const isYes = (s: string) => /^(y|t|1|✓)/i.test(s);
 
 type RawRow = Record<string, string>; // normalized header → cell text
 
@@ -95,10 +98,7 @@ export async function parseWorkbook(buffer: ArrayBuffer): Promise<ParseResult> {
     major: r[normHeader("Major")],
     component: r[normHeader("Component")],
     compulsory: !/^n/i.test(r[normHeader("Compulsory")] || "yes"),
-    options: r[normHeader("Options")]
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean),
+    options: list(r[normHeader("Options")]),
   }));
 
   const papers: PaperRow[] = readSheet(wb, "papers", problems).map((r) => {
@@ -118,6 +118,9 @@ export async function parseWorkbook(buffer: ArrayBuffer): Promise<ParseResult> {
       sessionsPerWeek: toInt(r[normHeader("Sessions per week")]),
       periodsPerSession: toInt(r[normHeader("Periods per session")] || "1"),
       roomType: r[normHeader("Room type")],
+      maxGroup: toInt(r[normHeader("Largest group size")] || "0"),
+      sameTime: r[normHeader("Same-time group")],
+      fixedTimes: r[normHeader("Fixed times")],
     };
   });
 
@@ -129,6 +132,15 @@ export async function parseWorkbook(buffer: ArrayBuffer): Promise<ParseResult> {
     casMinPerWeek: toInt(r[normHeader("Min classes (CAS)")] || "0"),
     maxPerWeek: toInt(r[normHeader("Max classes")] || "0"),
     offDay: r[normHeader("Off-day")],
+    // naming a department says as much as writing Yes
+    multiDept: isYes(
+      r[normHeader("Teaches other departments")] || (r[normHeader("Other departments")] ? "yes" : "")
+    ),
+    otherDepartments: list(r[normHeader("Other departments")]),
+    papers: list(r[normHeader("Papers they can teach")]),
+    unavailable: r[normHeader("Unavailable times")],
+    maxPerDay: toInt(r[normHeader("Max classes per day")] || "0"),
+    maxInRow: toInt(r[normHeader("Max classes in a row")] || "0"),
   }));
 
   const enrolment: EnrolmentRow[] = readSheet(wb, "enrolment", problems).map((r) => ({
@@ -143,7 +155,24 @@ export async function parseWorkbook(buffer: ArrayBuffer): Promise<ParseResult> {
     room: r[normHeader("Room")],
     capacity: toInt(r[normHeader("Capacity")]),
     type: r[normHeader("Type")] || "Lecture",
+    homeDepartments: list(r[normHeader("Home departments")]),
+    homeOnly: isYes(r[normHeader("Only for home departments")]),
+    unavailable: r[normHeader("Unavailable times")],
   }));
 
-  return { data: { combinations, papers, teachers, enrolment, rooms }, problems };
+  // Workbooks from before version 1.2 have no such sheet. Leave it undefined
+  // then, so uploading one does not wipe what was typed in by hand.
+  const offeringSheet = normHeader(SHEETS.offerings.name);
+  const offerings: OfferingRow[] | undefined = wb.worksheets.some(
+    (w) => normHeader(w.name) === offeringSheet
+  )
+    ? readSheet(wb, "offerings", problems).map((r) => ({
+        department: r[normHeader("Department")],
+        component: r[normHeader("Course Type")],
+        semesters: r[normHeader("Semesters")],
+        minPerWeek: toInt(r[normHeader("Min classes per week")] || "0"),
+      }))
+    : undefined;
+
+  return { data: { combinations, papers, teachers, enrolment, rooms, offerings }, problems };
 }
