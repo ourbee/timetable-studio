@@ -29,6 +29,7 @@ import {
 } from "./types";
 import { teachingDays } from "./breaks";
 import { countsFor, isWhole, offeredIn, offeringConflicts, offeringName, offers } from "./offerings";
+import { extraGroup } from "./extras";
 import { headcounts, paperFinder, rowMajors, wholeStudents } from "./lookup";
 import { isAway, namedFor, planningData, roomOpenTo, teachesDepartment } from "./staffing";
 import { buildPlan, roomPressure } from "@/lib/solver/plan";
@@ -71,7 +72,10 @@ export type DeptReport = {
   ceiling: number;
   helperCount: number; // teachers of other departments who can take its classes
   demand: number; // classes per week in the timetable the app will make
-  bySemester: Record<number, number>; // the same, semester by semester
+  bySemester: Record<number, number>; // the same without extra classes, semester by semester
+  extra: number; // how many of them are extra classes, on top of its papers
+  spare: number; // most extra classes its own teachers could take
+  extras: { semester: number; who: string; count: number }[]; // where it could have some
   required: number; // least classes its Courses offered rows ask for
   supplyBound: number; // off-day-aware upper bound on weekly classes
   verdict: Verdict;
@@ -358,10 +362,11 @@ export function computeFeasibility(
 
   /* --- What the app will actually schedule --- */
   const planned = buildPlan(data, grid, general).sections;
+  const regular = planned.filter((x) => !x.extra);
   const demandOf = new Map<string, { classes: number; periods: number; bySemester: Record<number, number> }>();
   planned.forEach((x) => {
     const d = demandOf.get(normName(x.department)) ?? { classes: 0, periods: 0, bySemester: {} };
-    d.bySemester[x.semester] = (d.bySemester[x.semester] ?? 0) + x.sessionsPerWeek;
+    if (!x.extra) d.bySemester[x.semester] = (d.bySemester[x.semester] ?? 0) + x.sessionsPerWeek;
     d.classes += x.sessionsPerWeek;
     d.periods += x.sessionsPerWeek * x.periodsPerSession;
     demandOf.set(normName(x.department), d);
@@ -446,6 +451,14 @@ export function computeFeasibility(
         `${offeringName(o)} will have ${gets} classes a week, fewer than the ${o.minPerWeek} it needs. Add papers or sessions, or check that students can choose it.`
       );
     });
+    const extras = semestersChecked.flatMap((semester) => {
+      const group = extraGroup(regular, display, semester);
+      const asked = planned.find((x) => x.extra && x.semester === semester && normName(x.department) === key);
+      return group ? [{ semester, who: group.who, count: asked?.sessionsPerWeek ?? 0 }] : [];
+    });
+    const extra = extras.reduce((n, x) => n + x.count, 0);
+    const supplyBound = Math.min(most || Infinity, freePeriods);
+
     const total = (list: typeof rows) => list.reduce((n, o) => n + o.minPerWeek, 0);
     const whole = rows.filter(isWhole);
 
@@ -462,7 +475,10 @@ export function computeFeasibility(
       ceiling,
       demand: demand.classes,
       bySemester: demand.bySemester,
-      supplyBound: Math.min(most || Infinity, freePeriods),
+      extra,
+      spare: Math.max(0, Math.min(ceiling, supplyBound) - (demand.classes - extra)),
+      extras,
+      supplyBound,
       verdict,
       messages,
     });
@@ -551,7 +567,8 @@ export function computeFeasibility(
   // The planner has already sized every class for the rooms that exist, as far
   // as each department's teachers allow. What is still too tight here will
   // leave classes without a room, whatever the solver tries.
-  const needs = planned.map((x) => ({
+  // Extra classes only fill what is left, so they are not counted.
+  const needs = regular.map((x) => ({
     size: x.size ?? 0,
     roomType: x.roomType,
     periods: x.sessionsPerWeek * x.periodsPerSession,

@@ -343,6 +343,44 @@ test("classes already in a new break stay visible on exports", () => {
   assert.equal(lines.length, r.placements.length);
 });
 
+test("semester-wise and department-wise tables each hold every class once", () => {
+  const g = lunchGrid(4, { 3: 5 });
+  const plan = buildPlan(twoSemesters(), g, both);
+  const r = solve(plan.input, { seed: 1 });
+  const draft = {
+    generatedAt: "", sections: plan.sections, placements: r.placements, unplaced: [], softScore: 0, planWarnings: [],
+  };
+  const teachers = Object.fromEntries(r.placements.map((p) => [`${p.sectionId}#${p.session}`, "ZZ"]));
+  const views = listViews(draft);
+  const entries = (kind: string, initials: boolean) =>
+    views.filter((v) => v.kind === kind).flatMap((v) =>
+      [...buildViewTable(v, draft, { teachers }, g, initials).cells.values()].flat().filter((e) => !e.contd)
+    );
+  assert.deepEqual(views.filter((v) => v.kind === "semester").map((v) => v.title), ["Semester 1", "Semester 3"]);
+  for (const kind of ["semester", "department"]) {
+    assert.equal(entries(kind, false).length, r.placements.length);
+    assert.ok(entries(kind, false).every((e) => !e.text.includes("ZZ")));
+    assert.ok(entries(kind, true).every((e) => e.text.endsWith("· ZZ")));
+  }
+  // each semester's table shows that semester's own break
+  const breaks = views.filter((v) => v.kind === "semester").map((v) => buildViewTable(v, draft, null, g, false).days[0].breakPeriods);
+  assert.deepEqual(breaks, [[4], [5]]);
+});
+
+testAsync("a department called History gets a sheet Excel accepts", async () => {
+  const data = small([paper({ department: "History" })]);
+  data.teachers = data.teachers.map((t) => ({ ...t, department: "History" }));
+  const plan = buildPlan(data, grid, general);
+  const r = solve(plan.input, { seed: 1 });
+  const draft = {
+    generatedAt: "", sections: plan.sections, placements: r.placements, unplaced: [], softScore: 0, planWarnings: [],
+  };
+  const tables = listViews(draft).map((v) => flattenTable(buildViewTable(v, draft, null, grid, false), "days-down"));
+  assert.ok(tables.some((t) => t.sheetName === "History dept"));
+  const { buildTimetableWorkbook } = await import("@/lib/export/xlsx");
+  assert.ok((await buildTimetableWorkbook(tables, [])).size > 0);
+});
+
 /* ---------- the data items added in version 1.2 ---------- */
 
 const solved = (data: Datasets, g: TimeGrid = grid, gen: Parameters<typeof buildPlan>[2] = general) => {
@@ -625,6 +663,39 @@ test("departments can allot their own teachers", () => {
   assert.deepEqual([a.bySemester, a.required], [{ 1: 18 }, 25]);
   assert.ok(a.messages.some((m) => m.includes("All courses (Sem 1) will have 18 classes a week, fewer than the 25")));
   assert.ok(f.notes.some((n) => n.message.includes("CAS minimums") && n.message.includes("A (18 of 20)")));
+});
+
+test("extra classes come on top, meet when their students are free, and never cost a regular class", () => {
+  const extraClasses = [{ department: "A", semester: 1, count: 3 }];
+  const loose = { ...general, onePaperSessionPerDay: false };
+  const data = twoDepts();
+  const before = buildPlan(data, grid, loose);
+  const { plan, r } = solved(data, grid, { ...loose, extraClasses });
+  assert.equal(r.unplaced.length, 0);
+  const x = plan.sections.find((s) => s.extra)!;
+  assert.deepEqual([x.label, x.sessionsPerWeek], ["A Extra (Sem 1)", 3]);
+  assert.deepEqual(plan.sections.filter((s) => !s.extra), before.sections);
+  assert.ok(sectionsClash(x, plan.sections.find((s) => s.department === "A")!), "the same students");
+  const regular = r.placements.filter((p) => p.sectionId !== x.id);
+  const byKey = (p: { sectionId: string; session: number }) => `${p.sectionId}#${p.session}`;
+  const sorted = (l: typeof regular) => [...l].sort((a, b) => byKey(a).localeCompare(byKey(b)));
+  assert.deepEqual(sorted(regular), sorted(solve(before.input, { seed: 1 }).placements), "the regular week is untouched");
+
+  // far more than the week can hold: only extras go without
+  const over = buildPlan(data, grid, { ...loose, extraClasses: [{ department: "A", semester: 1, count: 60 }] });
+  const missed = solve(over.input, { seed: 1 }).unplaced;
+  assert.ok(missed.length > 0 && missed.every((u) => u.sectionId === x.id));
+
+  const d = computeFeasibility(data, grid, { ...loose, extraClasses }).departments.find((q) => q.department === "A")!;
+  const plain = computeFeasibility(data, grid, loose).departments.find((q) => q.department === "A")!;
+  assert.deepEqual([d.demand, d.extra, d.spare, d.bySemester], [plain.demand + 3, 3, plain.spare, plain.bySemester]);
+  assert.deepEqual([d.extras, plain.spare], [[{ semester: 1, who: "Major", count: 3 }], 30 - plain.demand]);
+
+  // a semester that is not running is left alone; one without classes is mentioned
+  const odd = [{ department: "A", semester: 3, count: 2 }, { department: "Gone", semester: 1, count: 2 }];
+  const ignored = buildPlan(data, grid, { ...loose, extraClasses: odd });
+  assert.equal(ignored.sections.some((s) => s.extra), false);
+  assert.equal(ignored.warnings.filter((w) => w.startsWith("Extra classes for Gone")).length, 1);
 });
 
 // two departments whose students and rooms have nothing to do with each other

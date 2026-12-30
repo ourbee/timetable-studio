@@ -4,7 +4,7 @@
  */
 
 // Turns the saved timetable draft into flat, format-neutral "view tables" —
-// one per master / cohort / department / room — that the xlsx, pdf and docx
+// one per master / semester / cohort / department / room — that the xlsx, pdf and docx
 // exporters all render the same way. Pure functions, no I/O, so they can be
 // exercised anywhere (browser page, API route, tests).
 
@@ -18,10 +18,10 @@ import type {
   TimetableDraft,
 } from "@/lib/solver/types";
 
-export type ViewKind = "master" | "cohort" | "department" | "room";
+export type ViewKind = "master" | "semester" | "cohort" | "department" | "room";
 
 export type ExportView = {
-  id: string; // "master" | "cohort:Sem 1 · English" | "department:Hindi" | "room:Room 12"
+  id: string; // "master" | "semester:1" | "cohort:Sem 1 · English" | "department:Hindi" | "room:Room 12"
   kind: ViewKind;
   title: string; // heading used in every export format
   sheetName: string; // xlsx worksheet name (already sanitised + deduped)
@@ -42,6 +42,12 @@ export type ViewTable = {
   cells: Map<string, CellEntry[]>;
 };
 
+const semesterLabel = (semester: number) => `Semester ${semester}`;
+
+/** Whose classes these are: the semesters of the students, else the paper's own. */
+const semestersOf = (s: Section): number[] =>
+  s.claims.length > 0 ? [...new Set(s.claims.map((c) => c.semester))] : [s.semester];
+
 const cohortLabel = (semester: number, major: string) =>
   `Sem ${semester} · ${major}`;
 
@@ -49,7 +55,8 @@ const cohortLabel = (semester: number, major: string) =>
 function sheetNames(titles: string[]): string[] {
   const used = new Set<string>();
   return titles.map((t) => {
-    const base = t.replace(/[:\\/?*[\]]/g, "·").trim().slice(0, 28) || "Sheet";
+    const clean = t.replace(/[:\\/?*[\]]/g, "·").trim().slice(0, 28) || "Sheet";
+    const base = clean.toLowerCase() === "history" ? `${clean} dept` : clean; // Excel keeps "History" for itself
     let name = base;
     let n = 2;
     while (used.has(name.toLowerCase())) name = `${base.slice(0, 25)} ${n++}`;
@@ -58,7 +65,7 @@ function sheetNames(titles: string[]): string[] {
   });
 }
 
-/** Every exportable view of a draft: master first, then cohorts, departments, rooms. */
+/** Every exportable view of a draft: master first, then semesters, cohorts, departments, rooms. */
 export function listViews(draft: TimetableDraft): ExportView[] {
   const cohorts = new Map<string, string>();
   const departments = new Set<string>();
@@ -68,10 +75,16 @@ export function listViews(draft: TimetableDraft): ExportView[] {
       cohorts.set(`${c.semester}|${c.major}`, cohortLabel(c.semester, c.major))
     );
   });
+  const semesters = [...new Set(draft.sections.flatMap(semestersOf))].sort((a, b) => a - b);
   const rooms = [...new Set(draft.placements.map((p) => p.room))].sort();
 
   const views: Omit<ExportView, "sheetName">[] = [
     { id: "master", kind: "master", title: "Master timetable" },
+    ...semesters.map((n) => ({
+      id: `semester:${n}`,
+      kind: "semester" as const,
+      title: semesterLabel(n),
+    })),
     ...[...cohorts.values()].sort().map((label) => ({
       id: `cohort:${label}`,
       kind: "cohort" as const,
@@ -88,7 +101,7 @@ export function listViews(draft: TimetableDraft): ExportView[] {
       title: `${r} (room)`,
     })),
   ];
-  const names = sheetNames(views.map((v) => v.title));
+  const names = sheetNames(views.map((v) => v.title.replace(" (department)", "")));
   return views.map((v, i) => ({ ...v, sheetName: names[i] }));
 }
 
@@ -114,6 +127,10 @@ function entryText(
   switch (view.kind) {
     case "master":
       return withInitials(`${s.label} · ${s.department} · ${p.room}`);
+    case "semester":
+      return semestersOf(s).some((n) => semesterLabel(n) === view.title)
+        ? withInitials(`${s.label} · ${s.department} · ${p.room}`)
+        : null;
     case "cohort": {
       const match = s.claims.some(
         (c) => cohortLabel(c.semester, c.major) === view.title
@@ -139,7 +156,10 @@ export function buildViewTable(
   includeInitials: boolean
 ): ViewTable {
   const byId = new Map(draft.sections.map((s) => [s.id, s]));
-  const semester = view.kind === "cohort" ? /^Sem (\d+) /.exec(view.title)?.[1] : undefined;
+  const semester =
+    view.kind === "cohort" || view.kind === "semester"
+      ? /^Sem(?:ester)? (\d+)/.exec(view.title)?.[1]
+      : undefined;
   const days = gridFor(grid, semester ? Number(semester) : null).days
     .filter((d) => d.enabled)
     .map((d) => ({ name: d.name, periods: d.periods, breakPeriods: d.breakPeriods }));

@@ -19,6 +19,7 @@ now works in the app. **New** marks what was added in version 1.2.
 | Usual most classes in a row for a teacher (4 unless changed) | New |
 | Avoid long gaps for students: yes/no (yes unless changed) | New |
 | Departments allot their own teachers: yes/no (no unless changed) | New |
+| Extra classes a week for a department, by semester (none unless given) | New |
 
 ## 2. Rooms
 

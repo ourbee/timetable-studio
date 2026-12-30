@@ -198,6 +198,10 @@ export default function GeneratePage() {
     );
 
   const weekly = plan.sections.reduce((s, x) => s + x.sessionsPerWeek, 0);
+  const extras = plan.sections.reduce((s, x) => s + (x.extra ? x.sessionsPerWeek : 0), 0);
+  // extra classes that found no room are worth a mention, not an alarm
+  const extraIds = new Set(draft?.sections.filter((s) => s.extra).map((s) => s.id));
+  const onlyExtras = !!draft && draft.unplaced.length > 0 && draft.unplaced.every((u) => extraIds.has(u.sectionId));
   const stale = draft?.dataStamp !== undefined && draft.dataStamp !== work.stamp;
 
   return (
@@ -213,6 +217,7 @@ export default function GeneratePage() {
           <p className="text-sm text-slate-600">
             <b>{weekly}</b> weekly classes in <b>{plan.sections.length}</b> groups, semester
             {plan.semestersPlanned.length === 1 ? "" : "s"} {plan.semestersPlanned.join(", ") || "—"}
+            {extras > 0 && `, including ${extras} extra`}
           </p>
         </div>
         {allotted > 0 && (
@@ -244,9 +249,11 @@ export default function GeneratePage() {
 
       {draft && (
         <>
-          <Notice tone={draft.unplaced.length > 0 ? "error" : "ok"}>
+          <Notice tone={onlyExtras ? "warning" : draft.unplaced.length > 0 ? "error" : "ok"}>
             <p className="font-semibold">
-              {draft.unplaced.length > 0
+              {onlyExtras
+                ? `Every regular class is placed. ${draft.unplaced.length} extra class${draft.unplaced.length === 1 ? "" : "es"} found no room`
+                : draft.unplaced.length > 0
                 ? `${draft.placements.length} classes placed, ${draft.unplaced.length} could not be placed`
                 : `✓ All ${draft.placements.length} weekly classes placed, with no clashes`}
             </p>

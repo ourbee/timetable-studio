@@ -192,7 +192,7 @@ export default function AssignPage() {
             keys: [key],
             text: `${t.initials} belongs to ${t.department}, but “${section.label}” is a ${section.department} class. If that is right, tick “Teaches other depts” for them under Data → Teachers.`,
           });
-        } else if (!teachesPaper(t, section.paper, subjects.get(normName(section.paper)) ?? "")) {
+        } else if (!section.extra && !teachesPaper(t, section.paper, subjects.get(normName(section.paper)) ?? "")) {
           issues.push({
             severity: "warning",
             keys: [key],

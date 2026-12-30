@@ -10,6 +10,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ExtraClasses } from "@/components/ExtraClasses";
 import { CombinationList } from "@/components/CombinationList";
 import { Fold, FoldedList, Notice, Page } from "@/components/ui";
 import {
@@ -19,9 +20,10 @@ import {
   TimeGrid,
   defaultGeneralSettings,
   defaultTimeGrid,
+  normName,
 } from "@/lib/model/types";
 import type { FeasibilityReport, Verdict } from "@/lib/model/feasibility";
-import { loadData } from "@/lib/client/api";
+import { loadData, saveData } from "@/lib/client/api";
 
 const VERDICT_STYLE: Record<Verdict, string> = {
   ok: "bg-emerald-50 text-emerald-800 border-emerald-200",
@@ -52,6 +54,8 @@ function Chip({ v }: { v: Verdict }) {
 export default function FeasibilityPage() {
   const [report, setReport] = useState<FeasibilityReport | null>(null);
   const [empty, setEmpty] = useState(false);
+  const [inputs, setInputs] = useState<{ data: Datasets; grid: TimeGrid; general: GeneralSettings } | null>(null);
+  const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
     // Load everything, then run the checker locally (it is pure arithmetic).
@@ -68,9 +72,33 @@ export default function FeasibilityPage() {
         return;
       }
       const { computeFeasibility } = await import("@/lib/model/feasibility");
+      setInputs({ data, grid, general });
       setReport(computeFeasibility(data, grid, general));
     })();
   }, []);
+
+  // The only thing to change on this page, so it is saved at once.
+  async function setExtra(department: string, semester: number, count: number) {
+    if (!inputs || !report) return;
+    const is = (x: { department: string; semester: number }, d: string, s: number) =>
+      x.semester === s && normName(x.department) === normName(d);
+    // rows whose department no longer teaches in that semester go too
+    const rows = (inputs.general.extraClasses ?? []).filter(
+      (x) =>
+        !is(x, department, semester) &&
+        (!report.semestersChecked.includes(x.semester) ||
+          report.departments.some((d) => d.extras.some((e) => is(x, d.department, e.semester))))
+    );
+    if (count > 0) rows.push({ department, semester, count });
+    // always in the same order, so putting a number back leaves the timetable up to date
+    rows.sort((a, b) => a.department.localeCompare(b.department) || a.semester - b.semester);
+    const general = { ...inputs.general, extraClasses: rows.length > 0 ? rows : undefined };
+    setInputs({ ...inputs, general });
+    const { computeFeasibility } = await import("@/lib/model/feasibility");
+    setReport(computeFeasibility(inputs.data, inputs.grid, general));
+    const r = await saveData("general", general);
+    setSaveError(r.ok ? "" : `NOT saved: ${r.error}`);
+  }
 
   if (empty)
     return (
@@ -103,6 +131,7 @@ export default function FeasibilityPage() {
   ];
   const mustFix = found.filter((x) => x.severity === "error").map((x) => x.text);
   const watch = found.filter((x) => x.severity !== "error").map((x) => x.text);
+  const extras = report.departments.reduce((n, d) => n + d.extra, 0);
   const hasMinimums = report.departments.some((d) => d.required > 0);
   const count = (list: { verdict: Verdict }[]) => {
     const n = list.filter((x) => x.verdict !== "ok").length;
@@ -213,7 +242,10 @@ export default function FeasibilityPage() {
                     {d.teacherCount}
                     {d.helperCount > 0 && ` + ${d.helperCount} shared`}
                   </td>
-                  <td className="py-1.5 pr-2">{d.demand}</td>
+                  <td className="py-1.5 pr-2">
+                    {d.demand - d.extra}
+                    {d.extra > 0 && ` + ${d.extra} extra`}
+                  </td>
                   {report.semestersChecked.map((s) => (
                     <td key={s} className="py-1.5 pr-2 text-slate-500">{d.bySemester[s] ?? "–"}</td>
                   ))}
@@ -235,14 +267,32 @@ export default function FeasibilityPage() {
         </p>
       </Fold>
 
+      <Fold title="Extra classes for departments" summary={extras > 0 ? `${extras} a week` : "optional, none given"}>
+        <p className="mt-1 text-sm text-slate-600">
+          Give a department more classes than its papers need, for tutorials or remedial work, and let it decide who
+          takes them. Each extra class meets when that semester&apos;s students are free: the Major students where the
+          department has a Major, otherwise the group named beside the box. Regular classes are always placed first.
+          Changes are saved as you type; then{" "}
+          <Link href="/generate" className="font-medium underline">
+            generate
+          </Link>{" "}
+          the timetable again.
+        </p>
+        {saveError && <Notice tone="error">{saveError}</Notice>}
+        <ExtraClasses departments={report.departments} semesters={report.semestersChecked} onChange={setExtra} />
+        <p className="mt-2 text-xs text-slate-500">
+          “Can still take” is what is left of the department&apos;s own teachers&apos; “Max classes” on the Data page.
+        </p>
+      </Fold>
+
       <Fold title="Reserve classes to meet CAS minimums" summary="a proposal, department by department">
         <p className="mt-1 text-sm text-slate-600">
           Three steps, in order: <span className="font-medium">1)</span> cover every
           department&apos;s CAS shortfall; <span className="font-medium">2)</span> share the
           remaining free grid capacity in proportion to faculty strength;{" "}
           <span className="font-medium">3)</span> place any last classes only where teachers
-          can realistically take them. This is a proposal — you decide what to adopt when
-          sections are planned.
+          can realistically take them. This is only a proposal. To adopt any of it, fill in{" "}
+          <span className="font-medium">Extra classes for departments</span> above.
         </p>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-sm">
@@ -250,7 +300,7 @@ export default function FeasibilityPage() {
               <tr className="border-b border-slate-200 text-left text-slate-500">
                 <th className="py-1.5 pr-2">Department</th>
                 <th className="py-1.5 pr-2">Teachers</th>
-                <th className="py-1.5 pr-2">Curriculum</th>
+                <th className="py-1.5 pr-2">Classes/wk</th>
                 <th className="py-1.5 pr-2">1 · CAS shortfall</th>
                 <th className="py-1.5 pr-2">2 · Proportional</th>
                 <th className="py-1.5 pr-2">3 · Final</th>

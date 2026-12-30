@@ -69,6 +69,6 @@ Built in stages. **All stages complete** — live at
 | 4 | Feasibility checker (CAS floors, capacity arithmetic) | ✅ |
 | 5 | Solver — master timetable draft | ✅ |
 | 6 | Grid editor with live clash detection + department assignment view | ✅ |
-| 7a | Exports — editable xlsx / PDF / Word per cohort, department, room + master | ✅ |
+| 7a | Exports — editable xlsx / PDF / Word per semester, cohort, department, room + master | ✅ |
 | 7b | Vercel deployment (live) | ✅ |
 | 7c | In-app user manual + `USER-MANUAL.md` | ✅ |

@@ -37,6 +37,7 @@ export type Section = {
   // sections with the same label hold their weekly class 1 at one time, class 2
   // at one time, and so on
   together?: string;
+  extra?: boolean; // given on top of the papers, and placed after everything else
   fixed?: { day: string; period: number }[]; // where weekly class 1, 2, … must be
 };
 

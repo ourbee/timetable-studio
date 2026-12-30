@@ -17,6 +17,7 @@ import {
 import { breaksOn, teachingDays } from "@/lib/model/breaks";
 import { headcounts, paperFinder, rowMajors, wholeStudents } from "@/lib/model/lookup";
 import { isAway, maxInRow, namedFor, planningData, roomOpenTo, teachesDepartment, teachesPaper } from "@/lib/model/staffing";
+import { extraSections } from "@/lib/model/extras";
 import { covers, parseTimes } from "@/lib/model/times";
 import { Claim, Section, SolveInput } from "./types";
 
@@ -174,6 +175,10 @@ export function buildPlan(
   });
   warnings.push(...checkTogether(sections));
 
+  const extra = extraSections(sections, general.extraClasses ?? [], data, semestersPlanned);
+  sections.push(...extra.sections);
+  warnings.push(...extra.warnings);
+
   /* --- solver environment (days, rooms, department availability) --- */
   const input = buildEnvironment(sections, data, grid, general);
 
@@ -182,7 +187,7 @@ export function buildPlan(
     warnings.push(`Department "${dept}" has no teachers, so nothing limits how many of its classes run at once.`);
   });
   sections.forEach((s) => {
-    if (input.staff.eligible[s.id] && !someoneListed(data, s))
+    if (!s.extra && input.staff.eligible[s.id] && !someoneListed(data, s))
       warnings.push(`No teacher's list of papers includes "${s.paper}", so any ${s.department} teacher is assumed.`);
   });
 
@@ -384,7 +389,7 @@ export function buildEnvironment(
   sections.forEach((s) => {
     // no teacher data: don't block the solver, the feasibility check already warns
     if (!data.teachers.some((t) => namedFor(t, s.department))) return;
-    const listed = someoneListed(data, s);
+    const listed = !s.extra && someoneListed(data, s); // anyone in the department may take an extra
     eligible[s.id] = data.teachers.flatMap((t, i) =>
       teachesDepartment(t, s.department) && (!listed || teachesPaper(t, s.paper, subjectOf(data, s))) ? [i] : []
     );

@@ -1220,7 +1220,22 @@ function* polish(input: SolveInput, start: Attempt, seed: number): Generator<num
   return { ...start, placements: [...state.placements], soft: softScore(input, state.placements) };
 }
 
+// Extra classes come second: the timetable is made without them, and then they
+// go wherever there is still room, so they never cost a regular class its place.
 function* attempts(input: SolveInput, opts?: SolveOptions): Generator<string, SolveResult> {
+  const extras = new Set(input.sections.filter((s) => s.extra).map((s) => s.id));
+  if (extras.size === 0) return yield* search(input, opts);
+  const regular = yield* search({ ...input, sections: input.sections.filter((s) => !s.extra) }, opts);
+  const locked = (opts?.fixed ?? []).filter((p) => extras.has(p.sectionId));
+  const all = yield* search(input, { ...opts, fixed: [...regular.placements, ...locked] });
+  return {
+    ...all,
+    restartsUsed: regular.restartsUsed + all.restartsUsed,
+    elapsedMs: regular.elapsedMs + all.elapsedMs,
+  };
+}
+
+function* search(input: SolveInput, opts?: SolveOptions): Generator<string, SolveResult> {
   const started = Date.now();
   const restarts = opts?.restarts ?? 4;
   const seed = opts?.seed ?? 12345;

@@ -445,6 +445,20 @@ export default function ManualPage() {
             </li>
           </ul>
           <p>
+            <strong>Extra classes for departments</strong> is the one thing you can
+            change here. By itself, the timetable gives a department exactly the
+            classes its papers need. If its teachers can take more, type how many
+            extra classes a week it should have, in the box for the semester they
+            are for. Leave a box empty for none.
+          </p>
+          <ul className="ml-5 list-disc space-y-1">
+            <li><em>Can still take</em> shows how many more the department&rsquo;s own teachers could take, going by <em>Max classes</em> on the Data page. You cannot give more than that.</li>
+            <li>Each extra class meets when that semester&rsquo;s students are free: the department&rsquo;s Major students, or, where it has no Major, the group named beside the box.</li>
+            <li>Regular classes are always placed first, so an extra never costs one its place. If an extra finds no room, the Generate page says so.</li>
+            <li>On the timetable it is called, for example, <em>English Extra (Sem 3)</em>. The department decides what it is used for and who takes it.</li>
+            <li>Click <strong>Generate again</strong> afterwards to put them on the timetable.</li>
+          </ul>
+          <p>
             Anything under <strong>Fix first</strong> must be put right on the Data
             page before a full timetable is possible. The tables below it open when
             you click them. A verdict without red means Generate is very likely to
@@ -576,14 +590,16 @@ export default function ManualPage() {
           <ol className="ml-5 list-decimal space-y-1">
             <li>
               <strong>Tick the views you want:</strong> the Master timetable,
-              individual cohorts, departments, or rooms. All ticked by default;
-              use “Whole college only” or “Nothing” for a quick start, then open a
-              group to pick from it.
+              individual semesters, cohorts, departments, or rooms. All ticked by
+              default. For a quick start use “Whole college only”, “Semester-wise”
+              (one table for each semester), “Department-wise” (one table for each
+              department) or “Nothing”, then open a group to pick from it.
             </li>
             <li>
               Choose <strong>days down</strong> or <strong>days across</strong>,
               and whether to <strong>include teacher initials</strong> from the
-              Teachers page.
+              Teachers page. If you ticked “Departments allot their own teachers”
+              in Settings, initials are left out unless you tick them here.
             </li>
             <li>
               Click a download button:

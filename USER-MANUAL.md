@@ -287,6 +287,14 @@ Before building anything, this page does the arithmetic a human would do to sani
 - **Reserve classes:** if there is spare room in the grid, how it could be
   handed out fairly.
 
+**Extra classes for departments** is the one thing you can change here. By itself, the timetable gives a department exactly the classes its papers need. If its teachers can take more, type how many extra classes a week it should have, in the box for the semester they are for. Leave a box empty for none.
+
+- *Can still take* shows how many more the department's own teachers could take, going by *Max classes* on the Data page. You cannot give more than that.
+- Each extra class meets when that semester's students are free: the department's Major students, or, where it has no Major, the group named beside the box.
+- Regular classes are always placed first, so an extra never costs one its place. If an extra finds no room, the Generate page says so.
+- On the timetable it is called, for example, *English Extra (Sem 3)*. The department decides what it is used for and who takes it.
+- Click **Generate again** afterwards to put them on the timetable.
+
 Anything under **Fix first** must be put right on the Data page before a full
 timetable is possible. The tables below it open when you click them. A verdict
 without red means Generate is very likely to succeed.
@@ -401,13 +409,17 @@ print or edit further.
 
 1. **Tick the views you want.** You can pick any mix of:
    - the **Master timetable** (the whole college on one table),
+   - individual **semesters** (every class of that semester on one table),
    - individual **cohorts** (one timetable per semester + major),
    - individual **departments**,
    - individual **rooms**.
-   Everything is ticked by default; use *Whole college only* or
-   *Nothing* for a quick start, then open a group to pick from it.
+   Everything is ticked by default. For a quick start use *Whole college only*,
+   *Semester-wise* (one table for each semester), *Department-wise* (one table
+   for each department) or *Nothing*, then open a group to pick from it.
 2. Choose **days down** or **days across**, and whether to **include teacher
-   initials** (from the Teachers page) in the cells.
+   initials** (from the Teachers page) in the cells. If you ticked *Departments
+   allot their own teachers* in Settings, initials are left out unless you tick
+   them here.
 3. Click one of the three download buttons:
    - **Excel spreadsheet (.xlsx)** — fully editable, one sheet per view. Best if
      you want to tweak it further or paste it elsewhere.

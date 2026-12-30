@@ -33,10 +33,13 @@ export type GeneralSettings = {
   maxInRow?: number; // most successive classes for a teacher; see DEFAULT_IN_ROW
   avoidLongGaps?: boolean; // on unless switched off
   deptsAllot?: boolean; // departments share out their own classes; see planningData
+  extraClasses?: ExtraRow[]; // classes given on top of the papers; see extras.ts
   // for printouts only
   collegeName?: string;
   startDate?: string; // "2026-07-01"
 };
+
+export type ExtraRow = { department: string; semester: number; count: number }; // count: per week
 
 export const DAY_NAMES = [
   "Monday",

@@ -3,8 +3,8 @@
  * https://github.com/ourbee
  */
 
-// Editable .xlsx export: one worksheet per selected view (master, cohorts,
-// departments, rooms). Loaded dynamically so exceljs stays out of the main
+// Editable .xlsx export: one worksheet per selected view (master, semesters,
+// cohorts, departments, rooms). Loaded dynamically so exceljs stays out of the main
 // bundle.
 
 import ExcelJS from "exceljs";

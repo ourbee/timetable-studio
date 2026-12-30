@@ -6,9 +6,10 @@
 "use client";
 
 // Stage 7: exports. Pick which views of the saved timetable to export
-// (master table, cohorts, departments, rooms) and download them as an
-// editable spreadsheet, a PDF, or a Word document. Teacher initials saved
-// on the Assign page are included wherever departments have filled them in.
+// (master table, semesters, cohorts, departments, rooms) and download them as
+// an editable spreadsheet, a PDF, or a Word document. Teacher initials saved
+// on the Assign page are included wherever they are filled in, unless
+// departments allot their own teachers: then only if the user asks for them.
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -29,6 +30,7 @@ import {
 } from "@/lib/export/views";
 
 const GROUPS: { kind: ViewKind; label: string; hint: string }[] = [
+  { kind: "semester", label: "Semesters", hint: "all the classes of one semester" },
   { kind: "cohort", label: "Cohorts", hint: "one timetable per semester + major" },
   { kind: "department", label: "Departments", hint: "each department's classes" },
   { kind: "room", label: "Rooms", hint: "each room's weekly occupancy" },
@@ -45,6 +47,7 @@ export default function ExportPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [orientation, setOrientation] = useState<Orientation>("days-down");
   const [includeInitials, setIncludeInitials] = useState(true);
+  const [deptsAllot, setDeptsAllot] = useState(false);
   const [busy, setBusy] = useState<"" | "xlsx" | "pdf" | "docx">("");
   const [message, setMessage] = useState("");
 
@@ -62,6 +65,8 @@ export default function ExportPage() {
       const work = await loadWorkspace();
       setGrid(work.grid);
       setHeading(printHeading(work.general));
+      setDeptsAllot(!!work.general.deptsAllot);
+      setIncludeInitials(!work.general.deptsAllot);
       setStale(d.dataStamp !== undefined && d.dataStamp !== work.stamp);
       setSelected(new Set(listViews(d).map((v) => v.id))); // everything, by default
     })();
@@ -120,16 +125,19 @@ export default function ExportPage() {
       const unplaced = chosen.some((v) => v.kind === "master")
         ? unplacedLabels(draft)
         : [];
-      const stamp = new Date().toISOString().slice(0, 10);
+      const kinds = new Set(chosen.map((v) => v.kind));
+      const wise =
+        kinds.size > 1 ? "" : kinds.has("semester") ? "semester-wise-" : kinds.has("department") ? "department-wise-" : "";
+      const file = `timetable-${wise}${new Date().toISOString().slice(0, 10)}`;
       if (format === "xlsx") {
         const { buildTimetableWorkbook } = await import("@/lib/export/xlsx");
-        download(await buildTimetableWorkbook(tables, unplaced), `timetable-${stamp}.xlsx`);
+        download(await buildTimetableWorkbook(tables, unplaced), `${file}.xlsx`);
       } else if (format === "pdf") {
         const { buildTimetablePdf } = await import("@/lib/export/pdf");
-        download(buildTimetablePdf(tables, unplaced), `timetable-${stamp}.pdf`);
+        download(buildTimetablePdf(tables, unplaced), `${file}.pdf`);
       } else {
         const { buildTimetableDocx } = await import("@/lib/export/docx");
-        download(await buildTimetableDocx(tables, unplaced), `timetable-${stamp}.docx`);
+        download(await buildTimetableDocx(tables, unplaced), `${file}.docx`);
       }
       setMessage(
         `Downloaded ${chosen.length} view${chosen.length > 1 ? "s" : ""} as ${format.toUpperCase()} ✓`
@@ -156,9 +164,12 @@ export default function ExportPage() {
   if (!draft || !grid) return <Page title="Export" />;
 
   const master = byKind.get("master")?.[0];
+  const idsOf = (kind: ViewKind) => (byKind.get(kind) ?? []).map((v) => v.id);
   const quick: { label: string; ids: string[] }[] = [
     { label: "Everything", ids: views.map((v) => v.id) },
     { label: "Whole college only", ids: master ? [master.id] : [] },
+    { label: "Semester-wise", ids: idsOf("semester") },
+    { label: "Department-wise", ids: idsOf("department") },
     { label: "Nothing", ids: [] },
   ];
   const isQuick = (ids: string[]) => ids.length === selected.size && ids.every((id) => selected.has(id));
@@ -191,7 +202,10 @@ export default function ExportPage() {
               onChange={(e) => setIncludeInitials(e.target.checked)}
               className="h-4 w-4 accent-indigo-600"
             />
-            Teacher initials{initialsCount === 0 && " (none filled in yet)"}
+            Teacher initials
+            {initialsCount === 0
+              ? " (none filled in yet)"
+              : deptsAllot && !includeInitials && " (left out: departments allot their own)"}
           </label>
           <OrientationToggle value={orientation} onChange={setOrientation} />
         </span>
