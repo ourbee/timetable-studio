@@ -1,7 +1,7 @@
 # Timetable Studio: the full list of data items
 
 Everything the app needs, or can use, to build a college timetable. Everything here
-now works in the app. **New** marks what was added in version 1.2.
+now works in the app. **New** marks what was added in version 1.2, and **New in 1.3** what came after.
 
 ## 1. College week (Week page)
 
@@ -19,7 +19,7 @@ now works in the app. **New** marks what was added in version 1.2.
 | Usual most classes in a row for a teacher (4 unless changed) | New |
 | Avoid long gaps for students: yes/no (yes unless changed) | New |
 | Departments allot their own teachers: yes/no (no unless changed) | New |
-| Extra classes a week for a department, by semester (none unless given) | New |
+| Extra classes a week for a department, by semester (none unless given) | New in 1.3 |
 
 ## 2. Rooms
 
