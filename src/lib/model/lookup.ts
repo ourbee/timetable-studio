@@ -15,6 +15,34 @@ import {
   normName,
 } from "./types";
 
+/**
+ * Which majors a combination row applies to. A row naming a major applies to
+ * that major. An ALL row applies to every major of its semester EXCEPT those
+ * with their own row for the same component: the specific row replaces the
+ * general one, so "ALL · AEC · English" plus "Fashion · AEC · Fashion" does
+ * not put the Fashion students in both.
+ */
+export function rowMajors(combinations: CombinationRow[]): (row: CombinationRow) => string[] {
+  const isAll = (major: string) => normName(major) === "all";
+  const majors = new Map<number, Map<string, string>>(); // semester → norm → as written
+  const own = new Set<string>(); // "semester|major|component"
+  const ownKey = (semester: number, major: string, component: string) =>
+    `${semester}|${normName(major)}|${normName(component)}`;
+  combinations.forEach((c) => {
+    if (isAll(c.major)) return;
+    const list = majors.get(c.semester) ?? new Map<string, string>();
+    if (!list.has(normName(c.major))) list.set(normName(c.major), c.major);
+    majors.set(c.semester, list);
+    own.add(ownKey(c.semester, c.major, c.component));
+  });
+  return (row) =>
+    isAll(row.major)
+      ? [...(majors.get(row.semester)?.values() ?? [])].filter(
+          (m) => !own.has(ownKey(row.semester, m, row.component))
+        )
+      : [row.major];
+}
+
 const paperKey = (subject: string, component: string, semester: number) =>
   `${normName(subject)}|${baseComponent(component)}|${semester}`;
 

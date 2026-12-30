@@ -9,7 +9,7 @@ import { computeFeasibility } from "@/lib/model/feasibility";
 import { validateDatasets } from "@/lib/model/validate";
 import { Datasets, PaperRow, TimeGrid, defaultTimeGrid } from "@/lib/model/types";
 import { buildPlan, sectionsClash } from "@/lib/solver/plan";
-import { moveTargets, solve, tryMove, verify } from "@/lib/solver/engine";
+import { moveTargets, softScore, solve, tryMove, verify } from "@/lib/solver/engine";
 import type { SolveInput, SolveResult } from "@/lib/solver/types";
 
 const grid: TimeGrid = defaultTimeGrid();
@@ -170,6 +170,40 @@ test("a misspelt option in Enrolment is pointed out", () => {
   const data = small([paper({})]);
   data.enrolment.push({ semester: 1, major: "D", component: "Major", option: "Dd", students: 5 });
   assert.ok(validateDatasets(data, grid).some((i) => i.message.includes("not offered")));
+});
+
+test("a major's own row replaces the ALL row for that component", () => {
+  const row = (major: string, component: string, option: string) => ({
+    semester: 1, major, component, compulsory: true, options: [option],
+  });
+  const data = small([
+    paper({ name: "D" }), paper({ name: "F", subject: "F" }),
+    paper({ name: "Common AEC", subject: "English", component: "AEC" }),
+    paper({ name: "Own AEC", subject: "F", component: "AEC" }),
+  ]);
+  data.combinations = [
+    row("D", "Major", "D"), row("F", "Major", "F"), row("ALL", "AEC", "English"), row("f ", "aec", "F"),
+  ];
+  data.enrolment.push({ semester: 1, major: "F", component: "", option: "", students: 30 });
+  const attending = () =>
+    Object.fromEntries(
+      buildPlan(data, grid, general).sections.map((s) => [s.paper, s.claims.map((c) => c.major.trim()).join()])
+    );
+  assert.deepEqual(attending(), { D: "D", F: "F", "Common AEC": "D", "Own AEC": "f" });
+  assert.deepEqual(computeFeasibility(data, grid, general).cohorts.map((c) => c.weeklyPeriods), [8, 8]);
+
+  // when every major has its own row, nobody is left for the ALL row
+  data.combinations.push(row("D", "AEC", "F"));
+  assert.equal("Common AEC" in attending(), false);
+  assert.ok(buildPlan(data, grid, general).warnings.some((w) => w.includes("Common AEC")));
+});
+
+test("the timetable is polished, not just filled in", () => {
+  const plan = buildPlan(sampleDatasets(), grid, general);
+  const r = solve(plan.input, { seed: 1 });
+  assert.equal(r.softScore, softScore(plan.input, r.placements));
+  assert.ok(r.softScore <= 45, `comfort score ${r.softScore}`);
+  assert.deepEqual(solve(plan.input, { seed: 1 }).placements, r.placements); // same seed, same result
 });
 
 console.log(failed ? `\n${failed} test(s) failed` : "\nAll tests passed");

@@ -15,8 +15,9 @@
 //      cannot run in circles.
 //   3. POLISH: hill-climb random re-placements that reduce the soft score
 //      (student gaps, same-day repeats, department imbalance).
-// Several restarts with different seeds; the best result wins. Sessions the
-// user has locked are placed first and never touched.
+// Steps 1 and 2 run several times with different seeds; the best result is then
+// polished until more moves stop paying off. Sessions the user has locked are
+// placed first and never touched.
 
 import { normName } from "@/lib/model/types";
 import { buildClashSets } from "./plan";
@@ -240,63 +241,91 @@ class State {
 
 /* ---------- soft score (lower = better) ---------- */
 
+// Keeps the score up to date as single classes move, so the polish step can try
+// a great many moves. softScore() uses it too: there is only one definition.
+class Comfort {
+  total = 0;
+  private readonly dayIndex = new Map<string, number>();
+  private readonly gridDays: number;
+  private readonly info = new Map<string, { cohorts: string[]; dept: string; span: number }>();
+  private readonly sectionDay = new Map<string, number>(); // "section|day" → sessions
+  private readonly cohortDay = new Map<string, number[]>(); // "cohort|day" → classes per period
+  private readonly deptDays = new Map<string, number[]>(); // dept → sessions per day
+
+  constructor(input: SolveInput) {
+    input.days.forEach((d, i) => this.dayIndex.set(d.day, i));
+    this.gridDays = input.days.length;
+    input.sections.forEach((s) =>
+      this.info.set(s.id, {
+        cohorts: [...new Set(s.claims.map((c) => `${c.semester}|${normName(c.major)}`))],
+        dept: normName(s.department),
+        span: s.periodsPerSession,
+      })
+    );
+  }
+
+  add(p: Placement) {
+    this.change(p, 1);
+  }
+
+  remove(p: Placement) {
+    this.change(p, -1);
+  }
+
+  private change(p: Placement, by: 1 | -1) {
+    const s = this.info.get(p.sectionId);
+    if (!s) return;
+
+    // same-day repeats (these only happen when the hard rule is off)
+    const sk = `${p.sectionId}|${p.day}`;
+    const n = this.sectionDay.get(sk) ?? 0;
+    this.sectionDay.set(sk, n + by);
+    this.total += 3 * (Math.max(0, n + by - 1) - Math.max(0, n - 1));
+
+    // student gaps: idle periods between a cohort's first and last class
+    for (const cohort of s.cohorts) {
+      const ck = `${cohort}|${p.day}`;
+      let periods = this.cohortDay.get(ck);
+      if (!periods) this.cohortDay.set(ck, (periods = []));
+      const before = idlePeriods(periods);
+      for (let k = 0; k < s.span; k++)
+        periods[p.period + k] = (periods[p.period + k] ?? 0) + by;
+      this.total += 2 * (idlePeriods(periods) - before);
+    }
+
+    // department imbalance across the working days
+    const day = this.dayIndex.get(p.day);
+    if (day === undefined) return;
+    let counts = this.deptDays.get(s.dept);
+    if (!counts) this.deptDays.set(s.dept, (counts = new Array(this.gridDays).fill(0)));
+    const before = imbalance(counts);
+    counts[day] += by;
+    this.total += imbalance(counts) - before;
+  }
+}
+
+function idlePeriods(periods: number[]): number {
+  let first = -1;
+  let last = -1;
+  let used = 0;
+  for (let p = 0; p < periods.length; p++) {
+    if (!periods[p]) continue;
+    if (first < 0) first = p;
+    last = p;
+    used++;
+  }
+  return used === 0 ? 0 : last - first + 1 - used;
+}
+
+function imbalance(counts: number[]): number {
+  const mean = counts.reduce((a, b) => a + b, 0) / counts.length;
+  return counts.reduce((s, c) => s + Math.abs(c - mean), 0);
+}
+
 export function softScore(input: SolveInput, placements: Placement[]): number {
-  const bySection = new Map<string, Placement[]>();
-  placements.forEach((p) => {
-    const l = bySection.get(p.sectionId) ?? [];
-    l.push(p);
-    bySection.set(p.sectionId, l);
-  });
-
-  let score = 0;
-
-  // same-day repeats (only penalised when the hard toggle is off)
-  bySection.forEach((pls) => {
-    const perDay = new Map<string, number>();
-    pls.forEach((p) => perDay.set(p.day, (perDay.get(p.day) ?? 0) + 1));
-    perDay.forEach((n) => {
-      if (n > 1) score += (n - 1) * 3;
-    });
-  });
-
-  // student gaps: for each cohort, idle periods between first and last class
-  const cohortSlots = new Map<string, Map<string, number[]>>(); // cohort → day → periods
-  input.sections.forEach((s) => {
-    const pls = bySection.get(s.id) ?? [];
-    s.claims.forEach((c) => {
-      const cohort = `${c.semester}|${c.major.toLowerCase()}`;
-      const days = cohortSlots.get(cohort) ?? new Map<string, number[]>();
-      pls.forEach((p) => {
-        const list = days.get(p.day) ?? [];
-        for (let k = 0; k < s.periodsPerSession; k++) list.push(p.period + k);
-        days.set(p.day, list);
-      });
-      cohortSlots.set(cohort, days);
-    });
-  });
-  cohortSlots.forEach((days) => {
-    days.forEach((periods) => {
-      const uniq = [...new Set(periods)].sort((a, b) => a - b);
-      if (uniq.length > 1) score += (uniq[uniq.length - 1] - uniq[0] + 1 - uniq.length) * 2;
-    });
-  });
-
-  // department imbalance across days
-  const deptDay = new Map<string, Map<string, number>>();
-  const sectionById = new Map(input.sections.map((s) => [s.id, s]));
-  placements.forEach((p) => {
-    const s = sectionById.get(p.sectionId)!;
-    const days = deptDay.get(s.department) ?? new Map<string, number>();
-    days.set(p.day, (days.get(p.day) ?? 0) + 1);
-    deptDay.set(s.department, days);
-  });
-  deptDay.forEach((days) => {
-    const counts = input.days.map((d) => days.get(d.day) ?? 0);
-    const mean = counts.reduce((a, b) => a + b, 0) / counts.length;
-    score += counts.reduce((s2, c) => s2 + Math.abs(c - mean), 0);
-  });
-
-  return Math.round(score);
+  const comfort = new Comfort(input);
+  placements.forEach((p) => comfort.add(p));
+  return Math.round(comfort.total);
 }
 
 /* ---------- verification (reused by the editor for live checks) ---------- */
@@ -502,7 +531,12 @@ export type SolveOptions = {
   fixed?: Placement[];
 };
 
-type Attempt = { placements: Placement[]; unplaced: Unplaced[]; soft: number };
+type Attempt = {
+  placements: Placement[];
+  unplaced: Unplaced[];
+  soft: number;
+  locked: Set<string>; // sessions that must not move
+};
 
 const better = (a: Attempt, b: Attempt | null) =>
   !b ||
@@ -607,43 +641,82 @@ function runAttempt(input: SolveInput, seed: number, fixed: Placement[]): Attemp
       return { ...m, reasons };
     });
 
-  /* --- polish: random re-placements that do not worsen the soft score --- */
-  let soft = softScore(input, state.placements);
-  for (let i = 0; i < 1200 && state.placements.length > 0; i++) {
-    const pl = state.placements[Math.floor(rnd() * state.placements.length)];
-    if (locked.has(keyOf(pl))) continue;
-    const section = state.sectionById.get(pl.sectionId)!;
-    const alt = state.slots[Math.floor(rnd() * state.slots.length)];
-    if (alt.day === pl.day && alt.period === pl.period) continue;
-    state.remove(pl);
-    const fit = state.tryFit(section, alt);
-    if ("reason" in fit) {
-      state.place(section, pl.session, pl, pl.room);
-      continue;
-    }
-    const moved = state.place(section, pl.session, alt, fit.room);
-    const trial = softScore(input, state.placements);
-    if (trial <= soft) soft = trial;
-    else {
-      state.remove(moved);
-      state.place(section, pl.session, pl, pl.room);
-    }
-  }
-
-  return { placements: [...state.placements], unplaced, soft };
+  return {
+    placements: [...state.placements],
+    unplaced,
+    soft: softScore(input, state.placements),
+    locked,
+  };
 }
 
-function* attempts(input: SolveInput, opts?: SolveOptions): Generator<number, SolveResult> {
+/* ---------- polish ---------- */
+
+// Trial moves are counted, not timed, so a given seed always gives the same
+// timetable on any computer.
+const TRIALS_PER_CLASS = 20; // in one round
+const MAX_ROUNDS = 25;
+const WORTHWHILE = 0.02; // stop once a round improves the score by less
+
+/** Hill-climb: random re-placements that do not worsen the soft score. */
+function* polish(input: SolveInput, start: Attempt, seed: number): Generator<number, Attempt> {
+  const state = new State(input, buildClashSets(input.sections));
+  state.restore(start.placements);
+  const comfort = new Comfort(input);
+  state.placements.forEach((p) => comfort.add(p));
+  const rnd = mulberry32(seed);
+  const trials = state.placements.length * TRIALS_PER_CLASS;
+
+  for (let round = 0; round < MAX_ROUNDS && trials > 0; round++) {
+    yield round;
+    const before = comfort.total;
+    for (let i = 0; i < trials; i++) {
+      const pl = state.placements[Math.floor(rnd() * state.placements.length)];
+      if (start.locked.has(keyOf(pl))) continue;
+      const alt = state.slots[Math.floor(rnd() * state.slots.length)];
+      if (alt.day === pl.day && alt.period === pl.period) continue;
+      const section = state.sectionById.get(pl.sectionId)!;
+      const score = comfort.total;
+      state.remove(pl);
+      const fit = state.tryFit(section, alt);
+      if ("reason" in fit) {
+        state.place(section, pl.session, pl, pl.room);
+        continue;
+      }
+      comfort.remove(pl);
+      const moved = state.place(section, pl.session, alt, fit.room);
+      comfort.add(moved);
+      if (comfort.total <= score + 1e-9) continue;
+      comfort.remove(moved);
+      state.remove(moved);
+      comfort.add(state.place(section, pl.session, pl, pl.room));
+    }
+    if (before - comfort.total < before * WORTHWHILE || comfort.total < 0.5) break;
+  }
+  return { ...start, placements: [...state.placements], soft: softScore(input, state.placements) };
+}
+
+function* attempts(input: SolveInput, opts?: SolveOptions): Generator<string, SolveResult> {
   const started = Date.now();
   const restarts = opts?.restarts ?? 4;
+  const seed = opts?.seed ?? 12345;
   let best: Attempt | null = null;
   let used = 0;
   while (used < restarts) {
-    yield used + 1;
-    const a = runAttempt(input, (opts?.seed ?? 12345) + used * 7919, opts?.fixed ?? []);
+    yield `Solving… attempt ${used + 1}`;
+    const a = runAttempt(input, seed + used * 7919, opts?.fixed ?? []);
     used++;
     if (better(a, best)) best = a;
-    if (best!.unplaced.length === 0 && used >= 2) break; // good enough, stop early
+    if (best!.unplaced.length === 0 && used >= 2) break; // everything fits
+  }
+  // Fitting everything in is only half the job: now make the week comfortable.
+  if (best) {
+    const run = polish(input, best, seed);
+    let step = run.next();
+    while (!step.done) {
+      yield `Reducing gaps… round ${step.value + 1}`;
+      step = run.next();
+    }
+    best = step.value;
   }
   return {
     placements: best?.placements ?? [],
@@ -661,16 +734,16 @@ export function solve(input: SolveInput, opts?: SolveOptions): SolveResult {
   return step.value;
 }
 
-/** Same result as solve(), but lets the page repaint between attempts. */
+/** Same result as solve(), but lets the page repaint and show progress. */
 export async function solveInSteps(
   input: SolveInput,
   opts: SolveOptions,
-  onAttempt: (attempt: number) => void
+  onProgress: (message: string) => void
 ): Promise<SolveResult> {
   const run = attempts(input, opts);
   let step = run.next();
   while (!step.done) {
-    onAttempt(step.value);
+    onProgress(step.value);
     await new Promise((r) => setTimeout(r, 20));
     step = run.next();
   }

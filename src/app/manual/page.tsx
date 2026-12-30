@@ -256,7 +256,9 @@ export default function ManualPage() {
             type. The <em>Options</em> column lists the subject(s): one if fixed,
             or several separated by commas if the student chooses. Put{" "}
             <strong>ALL</strong> in the Major column for something every student
-            in that semester takes.
+            in that semester takes. If one major does something different, give
+            it its own row for the same course type: that row replaces the ALL
+            row for that major. Write the course type the same way in both.
           </p>
           <p>
             <strong>Papers</strong> — one row per paper actually taught:
@@ -405,7 +407,11 @@ export default function ManualPage() {
             and your settings are honoured.
           </p>
           <ul className="ml-5 list-disc space-y-1">
-            <li>It usually finishes in about a second.</li>
+            <li>
+              It usually takes a few seconds. Once every class has a place, the
+              app keeps moving classes around to cut the gaps in students&rsquo;
+              days.
+            </li>
             <li>
               It reports how many classes it placed and whether any could not be
               placed (with the reason).

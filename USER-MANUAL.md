@@ -148,7 +148,9 @@ On **Data → Upload & backup** there are two download buttons:
 **Options** column lists the subject(s): a single subject if it is fixed, or
 several separated by commas if the student chooses one of them. Put **ALL** in
 the Major column for something every student in that semester takes (like a
-common AEC or CVAC).
+common AEC or CVAC). If one major does something different, give it its own row
+for the same course type: that row **replaces** the ALL row for that major. The
+course type must be written the same way in both rows.
 
 **Papers** — one row per paper actually taught. The columns are:
 
@@ -255,7 +257,8 @@ so that **no hard rule is broken**: no cohort, room or department is ever in two
 places at once, room types are respected, and your settings (like one session
 per paper per day) are honoured.
 
-- It usually finishes in about a second.
+- It usually takes a few seconds. Once every class has a place, the app keeps
+  moving classes around to cut the gaps in students' days.
 - When it's done it reports how many classes it placed and whether any could not
   be placed (with the reason).
 - You can look at it by **students**, **department** or **room**, or see the

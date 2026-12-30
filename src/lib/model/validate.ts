@@ -16,6 +16,7 @@ import {
   baseComponent,
   normName,
 } from "./types";
+import { rowMajors } from "./lookup";
 
 const MAX_SEMESTER = 8;
 
@@ -136,13 +137,14 @@ export function validateDatasets(
   });
 
   // Option-count rows must name something the major is actually offered
+  const majorsOf = rowMajors(data.combinations);
   data.enrolment.forEach((e, i) => {
     if (!e.component || !e.option || data.combinations.length === 0) return;
     const offered = data.combinations.filter(
       (c) =>
         c.semester === e.semester &&
         normName(c.component) === normName(e.component) &&
-        [normName(e.major), "all"].includes(normName(c.major))
+        majorsOf(c).some((m) => normName(m) === normName(e.major))
     );
     if (!offered.some((c) => c.options.some((o) => normName(o) === normName(e.option))))
       warn("Enrolment", i + 2,

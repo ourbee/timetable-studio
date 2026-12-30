@@ -14,6 +14,7 @@ export const SHEETS = {
     help: [
       "One row per semester + major + component (Major, Minor 1, Minor 2, IDC, AEC I, CVAC, ...).",
       "Major = ALL means the row applies to every major of that semester (typical for AEC/CVAC).",
+      "A major with its own row for the same component uses that row INSTEAD of the ALL row.",
       "Options: one subject if fixed, or several separated by commas if the student chooses one.",
       "Compulsory: Yes or No (leave blank for Yes).",
     ],

@@ -90,7 +90,7 @@ export default function GeneratePage() {
       const result = await solveInSteps(
         plan.input,
         { restarts: RESTARTS, seed: Date.now() % 100000, fixed },
-        (n) => setBusy(`Solving… attempt ${n}`)
+        setBusy
       );
       // a lock survives only if its class really is still in the same place
       const where = (p: Placement) => `${keyOf(p)}|${p.day}|${p.period}|${p.room}`;

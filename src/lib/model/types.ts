@@ -55,7 +55,8 @@ export function defaultGeneralSettings(): GeneralSettings {
 /* ---------- Uploaded datasets ---------- */
 
 // One row of the subject-combination structure.
-// major = "ALL" means the row applies to every major of that semester
+// major = "ALL" means the row applies to every major of that semester, except
+// those with their own row for the same component (see rowMajors in lookup.ts)
 // (typical for AEC / CVAC). options holds one subject name if fixed, or
 // several if the student chooses one of them.
 export type CombinationRow = {

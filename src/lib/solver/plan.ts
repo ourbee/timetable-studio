@@ -14,7 +14,7 @@ import {
   TimeGrid,
   normName,
 } from "@/lib/model/types";
-import { headcounts, paperFinder } from "@/lib/model/lookup";
+import { headcounts, paperFinder, rowMajors } from "@/lib/model/lookup";
 import { Claim, Section, SolveInput } from "./types";
 
 export type PlanResult = {
@@ -35,15 +35,8 @@ export function buildPlan(
   const withData = new Set(data.combinations.map((c) => c.semester));
   const semestersPlanned = general.semestersRunning.filter((s) => withData.has(s));
 
-  /* --- cohorts and strengths --- */
-  const cohortsBySem = new Map<number, string[]>();
-  data.combinations.forEach((c) => {
-    if (!semestersPlanned.includes(c.semester) || normName(c.major) === "all") return;
-    const list = cohortsBySem.get(c.semester) ?? [];
-    if (!list.some((m) => normName(m) === normName(c.major))) list.push(c.major);
-    cohortsBySem.set(c.semester, list);
-  });
-
+  /* --- who attends what --- */
+  const majorsOf = rowMajors(data.combinations);
   const students = headcounts(data.enrolment);
 
   /* --- collect claims per paper --- */
@@ -52,7 +45,8 @@ export function buildPlan(
   const claimsByPaper = new Map<string, Claim[]>();
   data.combinations.forEach((c) => {
     if (!semestersPlanned.includes(c.semester)) return;
-    const majors = normName(c.major) === "all" ? cohortsBySem.get(c.semester) ?? [] : [c.major];
+    const majors = majorsOf(c);
+    if (majors.length === 0) return;
     c.options.forEach((subject) => {
       const papers = findPapers(subject, c.component, c.semester);
       if (papers.length === 0) {

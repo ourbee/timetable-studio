@@ -27,7 +27,7 @@ import {
   TimeGrid,
   normName,
 } from "./types";
-import { headcounts, paperFinder } from "./lookup";
+import { headcounts, paperFinder, rowMajors } from "./lookup";
 import { buildPlan, roomPressure } from "@/lib/solver/plan";
 
 /* ---------- Report shapes ---------- */
@@ -166,6 +166,7 @@ export function computeFeasibility(
 
   /* --- Cohorts, strengths and option headcounts --- */
   const students = headcounts(data.enrolment);
+  const majorsOf = rowMajors(data.combinations);
 
   const cohortsBySem = new Map<number, string[]>();
   data.combinations.forEach((c) => {
@@ -183,8 +184,8 @@ export function computeFeasibility(
 
   data.combinations.forEach((c) => {
     if (!semestersChecked.includes(c.semester)) return;
-    const majors =
-      normName(c.major) === "all" ? cohortsBySem.get(c.semester) ?? [] : [c.major];
+    const majors = majorsOf(c);
+    if (majors.length === 0) return;
     c.options.forEach((subject) => {
       const papers = findPapers(subject, c.component, c.semester);
       if (papers.length === 0) missingPapers.add(`${subject} as ${c.component} (Sem ${c.semester})`);
@@ -280,7 +281,7 @@ export function computeFeasibility(
       let weekly = 0; // in periods, so a double period fills two slots
       data.combinations.forEach((c) => {
         if (c.semester !== sem) return;
-        if (normName(c.major) !== normName(major) && normName(c.major) !== "all") return;
+        if (!majorsOf(c).some((m) => normName(m) === normName(major))) return;
         // A student takes one option but ALL of its papers. Options can differ
         // in weekly load, so take the heaviest one to be safe.
         let heaviest = { sessions: 0, periods: 0 };
