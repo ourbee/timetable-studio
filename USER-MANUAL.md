@@ -110,8 +110,16 @@ exist.
 - **For each day** (Monday to Sunday) you set whether it is a working day and
   **how many periods** it has. Days can differ — for example Saturday can have
   fewer periods than the rest.
-- **Breaks:** tick *College has a recess* and choose which period it falls in
-  on each day. The break takes up that whole period. (If your college has no fixed break, leave these empty.)
+- **Lunch break:** tick *College has a recess / lunch break* and choose which
+  period it falls in on each day. No class is ever placed in it, and it takes up
+  that whole period. It is the same for every semester unless you say otherwise.
+- **A different break for some semesters:** tick *Some semesters have their break
+  at a different time* and pick a period (or *no break*) for those semesters. It
+  applies on every working day and replaces the college's break for them. The
+  break time then belongs to that semester's students only: a teacher who also
+  teaches another semester may have a class then.
+- If you change a break after making a timetable, **generate again**. Classes
+  already sitting in the new break stay visible until you do.
 - **Period length** in minutes is for your reference on printouts.
 - **Semesters running together:** tick the semesters that run in the same part
   of the year (for many colleges that is all the odd semesters, or all the even

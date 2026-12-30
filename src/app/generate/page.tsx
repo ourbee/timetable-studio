@@ -15,7 +15,7 @@ import type { PlanResult } from "@/lib/solver/plan";
 import type { Placement, TimetableDraft, TimetableVersion } from "@/lib/solver/types";
 import { loadData, saveData } from "@/lib/client/api";
 import { Workspace, loadWorkspace } from "@/lib/client/workspace";
-import { BoardView, chipFor, entitiesOf } from "@/lib/client/boardView";
+import { BoardView, chipFor, entitiesOf, gridForView } from "@/lib/client/boardView";
 import TimetableGrid, { Orientation } from "@/components/TimetableGrid";
 import ViewPicker from "@/components/ViewPicker";
 import { FoldedList, Notice, Page, btnPrimary, card } from "@/components/ui";
@@ -238,7 +238,7 @@ export default function GeneratePage() {
             />
             <div className="mt-4">
               <TimetableGrid
-                grid={work.grid}
+                grid={gridForView(work.grid, view, shown)}
                 orientation={orientation}
                 items={cells}
                 renderItem={(t) => (

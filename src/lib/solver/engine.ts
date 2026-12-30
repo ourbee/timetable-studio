@@ -99,13 +99,18 @@ class State {
     return list;
   }
 
+  onBreak(semester: number, day: string, period: number): boolean {
+    return this.input.breaks[semester]?.[day]?.includes(period) ?? false;
+  }
+
+  /** The periods a session would fill, or null if it leaves the day or hits a break. */
   spanPeriods(section: Section, slot: Slot): number[] | null {
     const periods = this.periodsByDay.get(slot.day);
     if (!periods) return null; // the day has since been switched off
     const span: number[] = [];
     for (let k = 0; k < section.periodsPerSession; k++) {
       const p = slot.period + k;
-      if (!periods.includes(p)) return null; // runs off the day / into a break
+      if (!periods.includes(p) || this.onBreak(section.semester, slot.day, p)) return null;
       span.push(p);
     }
     return span;
@@ -114,7 +119,7 @@ class State {
   /** Returns a free suitable room for the whole span, or a failure reason. */
   tryFit(section: Section, slot: Slot): { room: string } | { reason: string } {
     const span = this.spanPeriods(section, slot);
-    if (!span) return { reason: "session does not fit inside the day" };
+    if (!span) return { reason: "it would run past the end of the day or into the break" };
 
     if (this.input.onePaperSessionPerDay && (this.dayCount.get(`${section.id}|${slot.day}`) ?? 0) > 0)
       return { reason: "this class already meets that day" };
@@ -247,7 +252,8 @@ class Comfort {
   total = 0;
   private readonly dayIndex = new Map<string, number>();
   private readonly gridDays: number;
-  private readonly info = new Map<string, { cohorts: string[]; dept: string; span: number }>();
+  private readonly breaks: SolveInput["breaks"];
+  private readonly info = new Map<string, { cohorts: string[]; semester: number; dept: string; span: number }>();
   private readonly sectionDay = new Map<string, number>(); // "section|day" → sessions
   private readonly cohortDay = new Map<string, number[]>(); // "cohort|day" → classes per period
   private readonly deptDays = new Map<string, number[]>(); // dept → sessions per day
@@ -255,9 +261,11 @@ class Comfort {
   constructor(input: SolveInput) {
     input.days.forEach((d, i) => this.dayIndex.set(d.day, i));
     this.gridDays = input.days.length;
+    this.breaks = input.breaks;
     input.sections.forEach((s) =>
       this.info.set(s.id, {
         cohorts: [...new Set(s.claims.map((c) => `${c.semester}|${normName(c.major)}`))],
+        semester: s.semester,
         dept: normName(s.department),
         span: s.periodsPerSession,
       })
@@ -282,15 +290,17 @@ class Comfort {
     this.sectionDay.set(sk, n + by);
     this.total += 3 * (Math.max(0, n + by - 1) - Math.max(0, n - 1));
 
-    // student gaps: idle periods between a cohort's first and last class
+    // student gaps: idle periods between a cohort's first and last class. The
+    // break is meant to be free, so it is not a gap.
+    const rest = this.breaks[s.semester]?.[p.day] ?? [];
     for (const cohort of s.cohorts) {
       const ck = `${cohort}|${p.day}`;
       let periods = this.cohortDay.get(ck);
       if (!periods) this.cohortDay.set(ck, (periods = []));
-      const before = idlePeriods(periods);
+      const before = idlePeriods(periods, rest);
       for (let k = 0; k < s.span; k++)
         periods[p.period + k] = (periods[p.period + k] ?? 0) + by;
-      this.total += 2 * (idlePeriods(periods) - before);
+      this.total += 2 * (idlePeriods(periods, rest) - before);
     }
 
     // department imbalance across the working days
@@ -304,7 +314,7 @@ class Comfort {
   }
 }
 
-function idlePeriods(periods: number[]): number {
+function idlePeriods(periods: number[], rest: number[]): number {
   let first = -1;
   let last = -1;
   let used = 0;
@@ -314,7 +324,9 @@ function idlePeriods(periods: number[]): number {
     last = p;
     used++;
   }
-  return used === 0 ? 0 : last - first + 1 - used;
+  if (used === 0) return 0;
+  const resting = rest.filter((p) => p > first && p < last && !periods[p]).length;
+  return last - first + 1 - used - resting;
 }
 
 function imbalance(counts: number[]): number {
@@ -453,7 +465,9 @@ function checkMove(state: State, section: Section, target: Slot): MoveCheck {
       reason:
         section.periodsPerSession > 1
           ? `a ${section.periodsPerSession}-period class starting at ${at} would run past the end of the day or into a break`
-          : `${at} is not a teaching period on ${target.day}`,
+          : state.onBreak(section.semester, target.day, target.period)
+            ? `${at} is the break for Semester ${section.semester}`
+            : `${at} is not a teaching period on ${target.day}`,
     };
   }
 

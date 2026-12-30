@@ -27,6 +27,7 @@ import {
   TimeGrid,
   normName,
 } from "./types";
+import { teachingDays } from "./breaks";
 import { headcounts, paperFinder, rowMajors } from "./lookup";
 import { buildPlan, roomPressure } from "@/lib/solver/plan";
 
@@ -112,16 +113,8 @@ type PaperDemand = {
   claims: { semester: number; major: string; component: string; attendees: number | null }[];
 };
 
-function teachingPeriods(grid: TimeGrid) {
-  return grid.days
-    .filter((d) => d.enabled)
-    .map((d) => ({
-      day: d.name,
-      teachingPeriods: Math.max(
-        0,
-        d.periods - d.breakPeriods.filter((p) => p >= 1 && p <= d.periods).length
-      ),
-    }));
+function teachingPeriods(grid: TimeGrid, semester: number | null) {
+  return teachingDays(grid, semester).map((d) => ({ day: d.day, teachingPeriods: d.periods.length }));
 }
 
 function largestRoomFor(rooms: Datasets["rooms"], roomType: string): number {
@@ -143,7 +136,7 @@ export function computeFeasibility(
   const note = (severity: Verdict, message: string) => notes.push({ severity, message });
 
   /* --- The week --- */
-  const dayList = teachingPeriods(grid);
+  const dayList = teachingPeriods(grid, null);
   const weeklySlots = dayList.reduce((s, d) => s + d.teachingPeriods, 0);
   const slots: SlotSummary = {
     days: dayList,
@@ -272,9 +265,12 @@ export function computeFeasibility(
 
   /* --- Cohort (student) weekly load --- */
   const cohorts: CohortLoad[] = [];
-  const enabledDayCount = dayList.filter((d) => d.teachingPeriods > 0).length;
 
   semestersChecked.forEach((sem) => {
+    // a semester with its own break has its own number of teaching periods
+    const semDays = teachingPeriods(grid, sem);
+    const enabledDayCount = semDays.filter((d) => d.teachingPeriods > 0).length;
+    const weeklySlots = semDays.reduce((s, d) => s + d.teachingPeriods, 0);
     (cohortsBySem.get(sem) ?? []).forEach((major) => {
       const problems: string[] = [];
       let sessions = 0;

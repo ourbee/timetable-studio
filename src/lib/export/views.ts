@@ -8,6 +8,7 @@
 // exporters all render the same way. Pure functions, no I/O, so they can be
 // exercised anywhere (browser page, API route, tests).
 
+import { gridFor } from "@/lib/model/breaks";
 import { TimeGrid } from "@/lib/model/types";
 import type {
   AssignmentsDoc,
@@ -136,7 +137,8 @@ export function buildViewTable(
   includeInitials: boolean
 ): ViewTable {
   const byId = new Map(draft.sections.map((s) => [s.id, s]));
-  const days = grid.days
+  const semester = view.kind === "cohort" ? /^Sem (\d+) /.exec(view.title)?.[1] : undefined;
+  const days = gridFor(grid, semester ? Number(semester) : null).days
     .filter((d) => d.enabled)
     .map((d) => ({ name: d.name, periods: d.periods, breakPeriods: d.breakPeriods }));
   const maxPeriods = Math.max(0, ...days.map((d) => d.periods));
@@ -183,9 +185,9 @@ export function flattenTable(t: ViewTable, orientation: Orientation): FlatTable 
   const periodNos = Array.from({ length: t.maxPeriods }, (_, i) => i + 1);
   const cellText = (dayName: string, period: number, day: (typeof t.days)[number]) => {
     if (period > day.periods) return "";
-    if (day.breakPeriods.includes(period)) return BREAK;
-    const list = t.cells.get(`${dayName}|${period}`) ?? [];
-    return list.map((e) => e.text).join("\n");
+    const list = (t.cells.get(`${dayName}|${period}`) ?? []).map((e) => e.text);
+    if (day.breakPeriods.includes(period)) list.unshift(BREAK);
+    return list.join("\n");
   };
   if (orientation === "days-across") {
     return {

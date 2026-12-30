@@ -53,7 +53,8 @@ export type Unplaced = {
 export type SolveInput = {
   sections: Section[];
   rooms: { room: string; capacity: number; type: string }[];
-  days: { day: string; periods: number[] }[]; // teaching periods only
+  days: { day: string; periods: number[] }[]; // periods open to at least one semester
+  breaks: Record<number, Record<string, number[]>>; // semester → day → its break periods
   deptAvailability: Record<string, Record<string, number>>; // dept → day → teachers present
   onePaperSessionPerDay: boolean;
 };

@@ -6,12 +6,19 @@
 // Which classes belong to the view being looked at, and what each one says.
 // Shared by the Generate and Edit pages.
 
-import { normName } from "@/lib/model/types";
+import { gridFor } from "@/lib/model/breaks";
+import { TimeGrid, normName } from "@/lib/model/types";
 import type { Placement, Section } from "@/lib/solver/types";
 
 export type BoardView = "cohort" | "department" | "room" | "all";
 
 const cohortName = (c: { semester: number; major: string }) => `Sem ${c.semester} · ${c.major}`;
+
+/** The grid to draw: a semester's own break shows only on its students' pages. */
+export function gridForView(grid: TimeGrid, view: BoardView, entity: string): TimeGrid {
+  const semester = view === "cohort" ? /^Sem (\d+) /.exec(entity)?.[1] : undefined;
+  return gridFor(grid, semester ? Number(semester) : null);
+}
 
 export function entitiesOf(view: BoardView, sections: Section[], placements: Placement[]): string[] {
   const byNumber = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });

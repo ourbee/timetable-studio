@@ -14,6 +14,7 @@ import {
   TimeGrid,
   normName,
 } from "@/lib/model/types";
+import { breaksOn, teachingDays } from "@/lib/model/breaks";
 import { headcounts, paperFinder, rowMajors } from "@/lib/model/lookup";
 import { Claim, Section, SolveInput } from "./types";
 
@@ -190,13 +191,8 @@ function pack(units: Claim[], packCap: number) {
   return bins;
 }
 
-export function weeklyTeachingPeriods(grid: TimeGrid): number {
-  return grid.days
-    .filter((d) => d.enabled)
-    .reduce(
-      (s, d) => s + d.periods - d.breakPeriods.filter((p) => p >= 1 && p <= d.periods).length,
-      0
-    );
+export function weeklyTeachingPeriods(grid: TimeGrid, semester: number | null = null): number {
+  return teachingDays(grid, semester).reduce((s, d) => s + d.periods.length, 0);
 }
 
 export type RoomPressure = {
@@ -315,14 +311,13 @@ export function buildEnvironment(
   grid: TimeGrid,
   general: GeneralSettings
 ): SolveInput {
-  const days = grid.days
-    .filter((d) => d.enabled)
-    .map((d) => ({
-      day: d.name,
-      periods: Array.from({ length: d.periods }, (_, i) => i + 1).filter(
-        (p) => !d.breakPeriods.includes(p)
-      ),
-    }));
+  const days = teachingDays(grid, null);
+  const breaks: SolveInput["breaks"] = {};
+  new Set(sections.map((s) => s.semester)).forEach((semester) => {
+    breaks[semester] = Object.fromEntries(
+      grid.days.filter((d) => d.enabled).map((d) => [d.name, breaksOn(grid, d, semester)])
+    );
+  });
 
   const deptAvailability: Record<string, Record<string, number>> = {};
   const deptsInUse = new Set(sections.map((s) => normName(s.department)));
@@ -342,6 +337,7 @@ export function buildEnvironment(
     sections,
     rooms: data.rooms,
     days,
+    breaks,
     deptAvailability,
     onePaperSessionPerDay: general.onePaperSessionPerDay,
   };

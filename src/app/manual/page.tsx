@@ -212,8 +212,21 @@ export default function ManualPage() {
               how many periods it has. Days can differ (Saturday can be shorter).
             </li>
             <li>
-              <strong>Breaks:</strong> tick “College has a recess” and choose which
-              period it falls in on each day. The break takes up that whole period. If your college has no fixed break, leave these empty.
+              <strong>Lunch break:</strong> tick “College has a recess / lunch
+              break” and choose which period it falls in on each day. No class is
+              ever placed in it, and it takes up that whole period. It is the same
+              for every semester unless you say otherwise.
+            </li>
+            <li>
+              <strong>A different break for some semesters:</strong> tick “Some
+              semesters have their break at a different time” and pick a period
+              (or “no break”) for those semesters. It applies on every working day
+              and replaces the college&rsquo;s break for them. A teacher who also
+              teaches another semester may have a class then.
+            </li>
+            <li>
+              If you change a break after making a timetable, generate again.
+              Classes already sitting in the new break stay visible until you do.
             </li>
             <li><strong>Period length</strong> in minutes is for your printouts.</li>
             <li>

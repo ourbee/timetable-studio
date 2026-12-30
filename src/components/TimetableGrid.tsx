@@ -100,13 +100,10 @@ export default function TimetableGrid<T>({
               : (cellClass?.(day.name, period) ?? "")
         } ${clickable ? "cursor-pointer" : ""}`}
       >
-        {isBreak
-          ? "Break"
-          : beyond
-            ? null
-            : list.map((t, j) => (
-                <span key={j}>{renderItem(t, day.name, period)}</span>
-              ))}
+        {isBreak && "Break"}
+        {/* a class made before the break was set must stay visible */}
+        {!beyond &&
+          list.map((t, j) => <span key={j}>{renderItem(t, day.name, period)}</span>)}
       </td>
     );
   }

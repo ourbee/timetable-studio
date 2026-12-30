@@ -27,7 +27,7 @@ import type { MoveCheck } from "@/lib/solver/engine";
 import { loadData, saveData } from "@/lib/client/api";
 import { Workspace, loadWorkspace } from "@/lib/client/workspace";
 import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
-import { BoardView, chipFor, entitiesOf } from "@/lib/client/boardView";
+import { BoardView, chipFor, entitiesOf, gridForView } from "@/lib/client/boardView";
 import TimetableGrid, { Orientation } from "@/components/TimetableGrid";
 import ViewPicker from "@/components/ViewPicker";
 import {
@@ -642,7 +642,7 @@ export default function EditorPage() {
         />
         <div className="mt-4">
           <TimetableGrid
-            grid={work.grid}
+            grid={gridForView(work.grid, view, shown)}
             orientation={orientation}
             items={cells}
             onCellClick={(d, p) => void cellClick(d, p)}

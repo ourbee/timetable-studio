@@ -15,6 +15,7 @@ import {
   defaultGeneralSettings,
   defaultTimeGrid,
 } from "@/lib/model/types";
+import { suggestedBreak } from "@/lib/model/breaks";
 import { loadData, saveData } from "@/lib/client/api";
 import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
 import { ActionBar, Page, btnPrimary, card } from "@/components/ui";
@@ -25,6 +26,7 @@ export default function SettingsPage() {
   const [grid, setGrid] = useState<TimeGrid | null>(null);
   const [general, setGeneral] = useState<GeneralSettings | null>(null);
   const [hasBreaks, setHasBreaks] = useState(false);
+  const [breaksVary, setBreaksVary] = useState(false);
   const [message, setMessage] = useState("");
   // what is on disk, so "unsaved" always means a real difference
   const [saved, setSaved] = useState("");
@@ -35,16 +37,41 @@ export default function SettingsPage() {
       const gen = (await loadData<GeneralSettings>("general")) ?? defaultGeneralSettings();
       setGrid(g);
       setGeneral(gen);
-      const breaks = g.days.some((d) => d.breakPeriods.length > 0);
+      const vary = Object.keys(g.semesterBreaks ?? {}).length > 0;
+      const breaks = vary || g.days.some((d) => d.breakPeriods.length > 0);
       setHasBreaks(breaks);
-      setSaved(JSON.stringify([g, gen, breaks]));
+      setBreaksVary(vary);
+      setSaved(JSON.stringify([g, gen, breaks, vary]));
     })();
   }, []);
 
-  const dirty = grid !== null && JSON.stringify([grid, general, hasBreaks]) !== saved;
+  const dirty = grid !== null && JSON.stringify([grid, general, hasBreaks, breaksVary]) !== saved;
   useUnsavedGuard(dirty);
 
   if (!grid || !general) return <Page title="Set your week" />;
+
+  const longestDay = Math.max(1, ...grid.days.filter((d) => d.enabled).map((d) => d.periods));
+
+  function toggleBreaks(on: boolean) {
+    setHasBreaks(on);
+    // start from a sensible lunch period rather than a row of empty boxes
+    if (on)
+      setGrid((g) =>
+        g && g.days.every((d) => d.breakPeriods.length === 0)
+          ? { ...g, days: g.days.map((d) => ({ ...d, breakPeriods: suggestedBreak(g, d) })) }
+          : g
+      );
+  }
+
+  function setSemesterBreak(sem: number, value: string) {
+    setGrid((g) => {
+      if (!g) return g;
+      const own = { ...g.semesterBreaks };
+      if (value === "") delete own[sem];
+      else own[sem] = Number(value);
+      return { ...g, semesterBreaks: Object.keys(own).length > 0 ? own : undefined };
+    });
+  }
 
   function updateDay(i: number, patch: Partial<TimeGrid["days"][number]>) {
     setGrid((g) => {
@@ -56,6 +83,14 @@ export default function SettingsPage() {
 
   async function save() {
     setMessage("Saving…");
+    // keep only what is switched on and still makes sense
+    const own = Object.fromEntries(
+      Object.entries(grid!.semesterBreaks ?? {}).filter(
+        ([sem, p]) =>
+          hasBreaks && breaksVary && general!.semestersRunning.includes(Number(sem)) && p <= longestDay
+      )
+    );
+    const vary = Object.keys(own).length > 0;
     const cleaned: TimeGrid = {
       ...grid!,
       days: grid!.days.map((d) => ({
@@ -64,13 +99,15 @@ export default function SettingsPage() {
           ? d.breakPeriods.filter((p) => p >= 1 && p <= d.periods)
           : [],
       })),
+      semesterBreaks: vary ? own : undefined,
     };
     const r1 = await saveData("time_grid", cleaned);
     const r2 = await saveData("general", general);
     if (r1.ok && r2.ok) {
       setMessage("");
       setGrid(cleaned);
-      setSaved(JSON.stringify([cleaned, general, hasBreaks]));
+      setBreaksVary(vary);
+      setSaved(JSON.stringify([cleaned, general, hasBreaks, vary]));
     }
     else setMessage(r1.error || r2.error || "Could not save.");
   }
@@ -159,7 +196,7 @@ export default function SettingsPage() {
             <input
               type="checkbox"
               checked={hasBreaks}
-              onChange={(e) => setHasBreaks(e.target.checked)}
+              onChange={(e) => toggleBreaks(e.target.checked)}
               className="h-4 w-4 accent-indigo-600"
             />
             College has a recess / lunch break
@@ -167,9 +204,53 @@ export default function SettingsPage() {
         </div>
         {hasBreaks && (
           <p className="mt-2 text-sm text-slate-600">
-            The break takes up a whole period: with 7 periods and a break in period 4, that day has 6 teaching
-            periods.
+            No class is placed in the break. It takes up a whole period: with 7 periods and a break in period 4,
+            that day has 6 teaching periods.
           </p>
+        )}
+        {hasBreaks && (
+          <div className="mt-4 border-t border-slate-100 pt-4">
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={breaksVary}
+                onChange={(e) => setBreaksVary(e.target.checked)}
+                className="h-4 w-4 accent-indigo-600"
+              />
+              Some semesters have their break at a different time
+            </label>
+            {breaksVary && (
+              <>
+                <div className="mt-3 flex flex-wrap gap-3">
+                  {general.semestersRunning.map((s) => (
+                    <label
+                      key={s}
+                      className="flex items-center gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-sm font-medium"
+                    >
+                      Sem {s}
+                      <select
+                        value={grid.semesterBreaks?.[s] ?? ""}
+                        onChange={(e) => setSemesterBreak(s, e.target.value)}
+                        className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm font-normal"
+                      >
+                        <option value="">same as the college</option>
+                        {Array.from({ length: longestDay }, (_, k) => (
+                          <option key={k} value={k + 1}>
+                            period {k + 1}
+                          </option>
+                        ))}
+                        <option value={0}>no break</option>
+                      </select>
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-2 text-sm text-slate-600">
+                  A semester&rsquo;s own break applies on every working day and replaces the college&rsquo;s. Other
+                  semesters may have classes then, so teachers who take several semesters may miss it.
+                </p>
+              </>
+            )}
+          </div>
         )}
       </section>
 

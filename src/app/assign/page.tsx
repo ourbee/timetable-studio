@@ -28,6 +28,7 @@ import type {
   Section,
   TimetableDraft,
 } from "@/lib/solver/types";
+import { gridFor } from "@/lib/model/breaks";
 import { loadData, saveData } from "@/lib/client/api";
 import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
 import { ActionBar, FoldedList, Notice, Page, btnPrimary, card } from "@/components/ui";
@@ -375,7 +376,7 @@ export default function AssignPage() {
 
         <div className="mt-4">
           <TimetableGrid
-            grid={grid}
+            grid={gridFor(grid, null)}
             orientation={orientation}
             items={cells}
             renderItem={(item) =>

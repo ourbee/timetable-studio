@@ -13,12 +13,15 @@ export type TimeGridDay = {
   name: string; // "Monday" … "Sunday"
   enabled: boolean;
   periods: number; // teaching periods on this day
-  breakPeriods: number[]; // period numbers that are recess (no classes)
+  breakPeriods: number[]; // the college's break: period numbers without classes
 };
 
 export type TimeGrid = {
   periodMinutes: number; // length of one period
   days: TimeGridDay[];
+  // semesters whose break differs from the college's: semester → period, or 0
+  // for no break. Applies on every working day. Read it through breaks.ts.
+  semesterBreaks?: Record<number, number>;
 };
 
 export type GeneralSettings = {
