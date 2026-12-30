@@ -247,7 +247,7 @@ export default function ManualPage() {
             
           </ul>
           <p>
-            Click <strong>Save settings</strong> when done. The app warns you if you
+            <strong>Save settings</strong> appears at the foot of the window as soon as you change something. Click it when done. The app warns you if you
             leave with unsaved changes.
           </p>
         </Section>
@@ -395,10 +395,11 @@ export default function ManualPage() {
               you type, so spellings stay the same.
             </li>
             <li><strong>Find</strong> narrows a long table to the rows you want.</li>
+            <li>Papers and Teachers have some columns that are rarely needed, such as <em>Fixed times</em> or <em>Unavailable times</em>. Click <strong>more columns</strong>, above the table, to show them.</li>
             <li><strong>+ Add row</strong> adds a blank row to the current table.</li>
             <li>The <strong>✕</strong> at the end of a row deletes it.</li>
             <li>
-              <strong>Save all changes</strong> re-runs the same plain-English
+              <strong>Save all changes</strong> appears once you change something. It re-runs the same plain-English
               checks and refuses to save if there is a red problem.
             </li>
             <li>
@@ -439,10 +440,6 @@ export default function ManualPage() {
             </li>
             <li><strong>Classes per semester:</strong> the departments table shows how many classes each department gets in every semester. The app works this out from your subject combinations and papers. To set a minimum of your own for one semester, add a <em>Courses offered</em> row with the course type <em>ALL</em> and that semester.</li>
             <li><strong>Courses and minimums:</strong> whether each department gets the least number of classes you stated, and whether any student is offered a course the department does not run.</li>
-            <li>
-              <strong>Reserve classes:</strong> if there is spare room in the
-              grid, how it could be handed out fairly.
-            </li>
           </ul>
           <p>
             <strong>Extra classes for departments</strong> is the one thing you can
@@ -453,6 +450,7 @@ export default function ManualPage() {
           </p>
           <ul className="ml-5 list-disc space-y-1">
             <li><em>Can still take</em> shows how many more the department&rsquo;s own teachers could take, going by <em>Max classes</em> on the Data page. You cannot give more than that.</li>
+            <li><em>Suggested</em> is how many more the app would give: first what the teachers still need for their CAS minimums, then a fair share of the free room in the grid. It is only a suggestion. <strong>How the suggestions are worked out</strong>, under the table, shows the steps.</li>
             <li>Each extra class meets when that semester&rsquo;s students are free: the department&rsquo;s Major students, or, where it has no Major, the group named beside the box.</li>
             <li>Regular classes are always placed first, so an extra never costs one its place. If an extra finds no room, the Generate page says so.</li>
             <li>On the timetable it is called, for example, <em>English Extra (Sem 3)</em>. The department decides what it is used for and who takes it.</li>
@@ -484,9 +482,14 @@ export default function ManualPage() {
               placed (with the reason).
             </li>
             <li>
+              It also checks the timetable for clashes each time you open the page,
+              so a clash brought in later, by a hand edit or a restored backup,
+              shows here too. The Edit page lists each one and suggests fixes.
+            </li>
+            <li>
               Look at it by <strong>students</strong>, <strong>department</strong> or{" "}
               <strong>room</strong>, or see the <strong>whole college</strong>, and flip between{" "}
-              <strong>days down</strong> (the usual view) and <strong>days across</strong>.
+              <strong>days down</strong> (the usual view) and <strong>days across</strong>. The app remembers your choice on every page.
             </li>
           </ul>
           <p>
@@ -533,11 +536,12 @@ export default function ManualPage() {
           </ol>
           <p>Papers in the same <strong>same-time group</strong> move together, and a class with <strong>fixed times</strong> stays where the Papers sheet puts it.</p>
           <p>
-            A banner always tells you whether the whole timetable is currently
+            The bar at the top always tells you whether the whole timetable is currently
             clash-free.
           </p>
           <p>
-            <strong>Fixing clashes.</strong> Clashes are listed under Rooms, Teachers, Students and Times.{" "}
+            <strong>Fixing clashes.</strong> One line above the timetable says how many clashes there
+            are. Click <strong>Show list</strong> to see them, sorted into Rooms, Teachers, Students and Times.{" "}
             <strong>Suggest a fix</strong>, next to a clash, offers a few ways out: another room at the same time, an
             exchange of rooms, a free time, two classes exchanging times, or a colleague who is free. None of them
             causes a new clash. <strong>Fix all by moving classes</strong> clears everything it can in one go, moving
@@ -573,6 +577,7 @@ export default function ManualPage() {
             <li>
               The app checks live and warns about unrecognised initials, a teacher on their P-Day (off-day), a <strong>double-booking</strong>, going over a
               teacher’s weekly maximum, a time or paper they cannot take, or too many classes in a row (the limit is on the Week page, or in their own row on the Teachers sheet).
+              You see the chosen department’s problems; a line below them leads to those of other departments.
             </li>
             <li>
               A running table shows each teacher’s class count against their CAS
@@ -589,39 +594,41 @@ export default function ManualPage() {
           <p>Download the timetable to share, print or edit further.</p>
           <ol className="ml-5 list-decimal space-y-1">
             <li>
-              <strong>Tick the views you want:</strong> the Master timetable,
-              individual semesters, cohorts, departments, or rooms. All ticked by
-              default. For a quick start use “Whole college only”, “Semester-wise”
-              (one table for each semester), “Department-wise” (one table for each
-              department) or “Nothing”, then open a group to pick from it.
+              Under <strong>Which timetables</strong>, tick what you want:
+              the whole college, semesters, students, departments or rooms, in
+              any mix. Only “Whole college” is ticked to begin with. Ticking a
+              row takes everything in it; to pick single ones, click the number
+              at the end of the row. “Select all” and “Clear” tick or untick the
+              whole list.
             </li>
             <li>
-              Choose <strong>days down</strong> or <strong>days across</strong>,
-              and whether to <strong>include teacher initials</strong> from the
+              Under <strong>How they look</strong>, choose{" "}
+              <strong>days down</strong> or <strong>days across</strong>, and
+              whether to include <strong>teacher initials</strong> from the
               Teachers page. If you ticked “Departments allot their own teachers”
-              in Settings, initials are left out unless you tick them here.
+              on the Week page, initials are left out unless you tick them here.
             </li>
             <li>
               Click a download button:
               <ul className="ml-5 mt-1 list-disc space-y-1">
                 <li>
                   <strong>Excel (.xlsx)</strong> — fully editable, one sheet per
-                  view. Best for further tweaking.
+                  timetable. Best for further tweaking.
                 </li>
                 <li>
-                  <strong>PDF</strong> — one landscape page per view. Best for
+                  <strong>PDF</strong> — one landscape page per timetable. Best for
                   printing and emailing.
                 </li>
                 <li>
-                  <strong>Word (.docx)</strong> — one landscape page per view.
+                  <strong>Word (.docx)</strong> — one landscape page per timetable.
                   Best for adding letterhead or notes.
                 </li>
               </ul>
             </li>
           </ol>
           <p>
-            Any classes that could not be placed are listed under the master
-            timetable, so nothing is ever silently dropped.
+            Any classes that could not be placed are listed under the
+            whole-college table, so nothing is ever silently dropped.
           </p>
         </Section>
 

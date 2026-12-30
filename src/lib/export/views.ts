@@ -42,6 +42,9 @@ export type ViewTable = {
   cells: Map<string, CellEntry[]>;
 };
 
+/** Title of the one table with every class; the exporters list missing classes under it. */
+export const WHOLE_COLLEGE = "Whole college";
+
 const semesterLabel = (semester: number) => `Semester ${semester}`;
 
 /** Whose classes these are: the semesters of the students, else the paper's own. */
@@ -79,7 +82,7 @@ export function listViews(draft: TimetableDraft): ExportView[] {
   const rooms = [...new Set(draft.placements.map((p) => p.room))].sort();
 
   const views: Omit<ExportView, "sheetName">[] = [
-    { id: "master", kind: "master", title: "Master timetable" },
+    { id: "master", kind: "master", title: WHOLE_COLLEGE },
     ...semesters.map((n) => ({
       id: `semester:${n}`,
       kind: "semester" as const,

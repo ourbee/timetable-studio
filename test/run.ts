@@ -304,7 +304,7 @@ test("a semester can have its own break, and the others teach through it", () =>
     return flattenTable(buildViewTable(v, draft, null, g, false), "days-across")
       .rows.filter((row) => row.some((c) => c.includes("Break"))).map((row) => row[0]);
   };
-  assert.deepEqual([breakRows("Sem 1"), breakRows("Sem 3"), breakRows("Master")], [["P4"], ["P5"], []]);
+  assert.deepEqual([breakRows("Sem 1"), breakRows("Sem 3"), breakRows("Whole college")], [["P4"], ["P5"], []]);
 });
 
 test("a semester can be given no break, or a break only it has", () => {

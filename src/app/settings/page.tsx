@@ -20,7 +20,7 @@ import { suggestedBreak } from "@/lib/model/breaks";
 import { periodTime, shortBreakAfter } from "@/lib/model/times";
 import { loadData, saveData } from "@/lib/client/api";
 import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
-import { ActionBar, Page, btnPrimary, btnSecondary, card } from "@/components/ui";
+import { BottomBar, Page, btnPrimary, btnSecondary, card } from "@/components/ui";
 
 const ALL_SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -49,6 +49,13 @@ export default function SettingsPage() {
 
   const dirty = grid !== null && JSON.stringify([grid, general, hasBreaks, breaksVary]) !== saved;
   useUnsavedGuard(dirty);
+
+  // "Saved ✓" goes at the next change, or by itself after a moment
+  useEffect(() => {
+    if (message !== "Saved ✓") return;
+    const timer = setTimeout(() => setMessage(""), 3000);
+    return () => clearTimeout(timer);
+  }, [message]);
 
   if (!grid || !general) return <Page title="Set your week" />;
 
@@ -109,7 +116,7 @@ export default function SettingsPage() {
     const r1 = await saveData("time_grid", cleaned);
     const r2 = await saveData("general", general);
     if (r1.ok && r2.ok) {
-      setMessage("");
+      setMessage("Saved ✓");
       setGrid(cleaned);
       setBreaksVary(vary);
       setSaved(JSON.stringify([cleaned, general, hasBreaks, vary]));
@@ -119,14 +126,7 @@ export default function SettingsPage() {
 
   return (
     <Page title="Set your week" intro="The weekly grid your timetable lives on, and the rules for the whole college.">
-      <ActionBar>
-        <button onClick={() => void save()} disabled={!dirty} className={btnPrimary}>
-          {dirty ? "Save settings" : "Saved ✓"}
-        </button>
-        {message && <span className="text-sm text-slate-700">{message}</span>}
-      </ActionBar>
-
-      <section className={`${card} mt-4`}>
+      <section className={`${card} mt-5`}>
         <h2 className="text-lg font-semibold">Working days &amp; periods</h2>
         <p className="mt-1 text-sm text-slate-600">
           Tick the days your college works and set how many periods each day has.
@@ -461,6 +461,18 @@ export default function SettingsPage() {
         </div>
       </section>
 
+      {(dirty || message) && (
+        <BottomBar>
+          {dirty && (
+            <button onClick={() => void save()} className={btnPrimary}>
+              Save settings
+            </button>
+          )}
+          <span role="status" className="text-sm text-slate-700">
+            {dirty && (!message || message === "Saved ✓") ? "You have unsaved changes." : message}
+          </span>
+        </BottomBar>
+      )}
     </Page>
   );
 }

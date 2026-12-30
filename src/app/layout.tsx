@@ -65,12 +65,7 @@ export default function RootLayout({
             >
               ← Return to College Suite
             </a>
-            <button
-              className="rounded-full border border-amber-300 bg-amber-50 px-4 py-1.5 font-medium text-amber-800"
-              title="UPI details coming soon"
-            >
-              ☕ Buy me a coffee
-            </button>
+            {/* "Buy me a coffee" goes here once the UPI details are ready */}
           </div>
         </footer>
       </body>

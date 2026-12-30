@@ -30,7 +30,8 @@ import { loadData, saveData } from "@/lib/client/api";
 import { Workspace, loadWorkspace } from "@/lib/client/workspace";
 import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
 import { BoardView, chipFor, entitiesOf, gridForView } from "@/lib/client/boardView";
-import TimetableGrid, { Orientation } from "@/components/TimetableGrid";
+import { useOrientation } from "@/lib/client/useOrientation";
+import TimetableGrid from "@/components/TimetableGrid";
 import ViewPicker from "@/components/ViewPicker";
 import ClashList, { Idea } from "@/components/ClashList";
 import {
@@ -39,6 +40,7 @@ import {
   FoldedList,
   Notice as NoticeBox,
   Page,
+  SavedNote,
   btnDanger,
   btnPrimary,
   btnSecondary,
@@ -74,6 +76,7 @@ type Board = {
   unplaced: { sectionId: string; session: number }[];
   locks: Set<string>;
   teachers: Record<string, string>;
+  saved: boolean; // the board as it was last saved
 };
 
 export default function EditorPage() {
@@ -100,7 +103,7 @@ export default function EditorPage() {
   const [notice, setNotice] = useState<Notice>(null);
   const [view, setView] = useState<BoardView>("cohort");
   const [entity, setEntity] = useState("");
-  const [orientation, setOrientation] = useState<Orientation>("days-down");
+  const [orientation, setOrientation] = useOrientation();
   const [saving, setSaving] = useState(false);
 
   /* ---------- versions ---------- */
@@ -224,7 +227,7 @@ export default function EditorPage() {
   /* ---------- actions ---------- */
 
   function remember() {
-    setHistory((h) => [...h.slice(-49), { placements, unplaced, locks, teachers }]);
+    setHistory((h) => [...h.slice(-49), { placements, unplaced, locks, teachers, saved: !dirty }]);
     setDirty(true);
   }
 
@@ -236,6 +239,7 @@ export default function EditorPage() {
     setLocks(last.locks);
     setTeachers(last.teachers);
     setHistory((h) => h.slice(0, -1));
+    setDirty(!last.saved);
     setSelected(null);
     setNotice({ kind: "info", text: "Last change undone." });
   }
@@ -419,6 +423,7 @@ export default function EditorPage() {
       const r = doc.ok ? await saveData("timetable:draft", draft) : doc;
       if (r.ok) {
         setDirty(false);
+        setHistory((h) => h.map((b) => ({ ...b, saved: false }))); // undoing past here is a change again
         setNotice({ kind: "ok", text: "Timetable saved." });
       } else {
         setNotice({ kind: "err", text: `Not saved: ${r.error}` });
@@ -556,21 +561,28 @@ export default function EditorPage() {
       intro="Click a class to pick it up. The boxes that can take it turn green; click one to move it."
     >
       <ActionBar>
-        <button onClick={() => void saveDraft()} disabled={!dirty || saving} className={btnPrimary}>
-          {saving ? "Saving…" : dirty ? "Save timetable" : "Saved ✓"}
-        </button>
-        <button onClick={undo} disabled={history.length === 0} className={btnSecondary}>
-          Undo
-        </button>
-        <button
-          onClick={() => {
-            if (window.confirm("Discard every change since the last save?")) void loadAll();
-          }}
-          disabled={!dirty}
-          className={btnSecondary}
-        >
-          Discard changes
-        </button>
+        {dirty ? (
+          <button onClick={() => void saveDraft()} disabled={saving} className={btnPrimary}>
+            {saving ? "Saving…" : "Save timetable"}
+          </button>
+        ) : (
+          <SavedNote />
+        )}
+        {history.length > 0 && (
+          <button onClick={undo} className={btnSecondary}>
+            Undo
+          </button>
+        )}
+        {dirty && (
+          <button
+            onClick={() => {
+              if (window.confirm("Discard every change since the last save?")) void loadAll();
+            }}
+            className={btnSecondary}
+          >
+            Discard changes
+          </button>
+        )}
         <span className="ml-auto flex flex-wrap gap-x-4 text-sm font-medium">
           <span className={violations.length > 0 ? "text-red-700" : "text-emerald-700"}>
             {violations.length > 0
@@ -656,13 +668,9 @@ export default function EditorPage() {
 
       {violations.length > 0 && (
         <NoticeBox tone="error">
-          <p className="font-semibold">
-            {stale
-              ? "Clashes on the board. This usually means the data changed after the timetable was made."
-              : "Clashes on the board."}
-          </p>
           <ClashList
             clashes={violations}
+            note={stale ? "This usually means the data changed after the timetable was made." : undefined}
             busy={fixing}
             onSuggest={suggest}
             onApply={(idea) => void applyIdea(idea)}

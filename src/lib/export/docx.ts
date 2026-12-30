@@ -18,7 +18,7 @@ import {
   TextRun,
   WidthType,
 } from "docx";
-import { FlatTable } from "./views";
+import { FlatTable, WHOLE_COLLEGE } from "./views";
 
 const HEAD_SHADE = "3A4A63";
 const BREAK_SHADE = "FDF3DC";
@@ -85,7 +85,7 @@ export async function buildTimetableDocx(
         spacing: { after: 200 },
       }),
       viewTable(t),
-      ...(t.title === "Master timetable" && unplacedNote.length > 0
+      ...(t.title === WHOLE_COLLEGE && unplacedNote.length > 0
         ? [
             new Paragraph({
               children: [

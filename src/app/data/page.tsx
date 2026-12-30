@@ -21,7 +21,7 @@ import {
 import { loadData, saveData } from "@/lib/client/api";
 import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
 import { DataTabs } from "@/components/SiteNav";
-import { ActionBar, FoldedList, Notice, Page, btnPrimary, btnSecondary } from "@/components/ui";
+import { ActionBar, FoldedList, Notice, Page, SavedNote, btnPrimary, btnSecondary } from "@/components/ui";
 
 /* ---------- Column configuration drives the whole editor ---------- */
 
@@ -34,6 +34,7 @@ type Col = {
   width?: string;
   suggest?: boolean;
   hint?: string; // shown in the empty cell of an optional column
+  more?: boolean; // rarely needed: only shown on request, so the table fits
 };
 
 const COLUMNS: Record<DatasetKey, Col[]> = {
@@ -52,10 +53,10 @@ const COLUMNS: Record<DatasetKey, Col[]> = {
     { key: "sessionsPerWeek", label: "Sessions/wk", kind: "int", width: "w-20" },
     { key: "periodsPerSession", label: "Periods/session", kind: "int", width: "w-20" },
     { key: "roomType", label: "Room type", kind: "text", width: "w-24", suggest: true },
-    { key: "title", label: "Paper title (optional)", kind: "text" },
-    { key: "maxGroup", label: "Largest group", kind: "int", width: "w-20", hint: "any" },
-    { key: "sameTime", label: "Same-time group", kind: "text", width: "w-28", suggest: true, hint: "none" },
-    { key: "fixedTimes", label: "Fixed times", kind: "text", width: "w-32", hint: "e.g. Mon 3" },
+    { key: "title", label: "Paper title (optional)", kind: "text", more: true },
+    { key: "maxGroup", label: "Largest group", kind: "int", width: "w-20", hint: "any", more: true },
+    { key: "sameTime", label: "Same-time group", kind: "text", width: "w-28", suggest: true, hint: "none", more: true },
+    { key: "fixedTimes", label: "Fixed times", kind: "text", width: "w-32", hint: "e.g. Mon 3", more: true },
   ],
   teachers: [
     { key: "initials", label: "Initials", kind: "text", width: "w-20" },
@@ -65,12 +66,12 @@ const COLUMNS: Record<DatasetKey, Col[]> = {
     { key: "casMinPerWeek", label: "Min (CAS)", kind: "int", width: "w-20" },
     { key: "maxPerWeek", label: "Max", kind: "int", width: "w-16" },
     { key: "offDay", label: "P-Day (off-day)", kind: "day", width: "w-32" },
-    { key: "multiDept", label: "Teaches other depts", kind: "bool", width: "w-20" },
-    { key: "otherDepartments", label: "Which depts", kind: "csv", hint: "any" },
-    { key: "papers", label: "Papers they can teach", kind: "csv", hint: "all" },
-    { key: "unavailable", label: "Unavailable times", kind: "text", width: "w-36", hint: "e.g. Mon 1-3" },
-    { key: "maxPerDay", label: "Max a day", kind: "int", width: "w-20", hint: "any" },
-    { key: "maxInRow", label: "Max in a row", kind: "int", width: "w-20", hint: "usual" },
+    { key: "multiDept", label: "Teaches other depts", kind: "bool", width: "w-20", more: true },
+    { key: "otherDepartments", label: "Which depts", kind: "csv", hint: "any", more: true },
+    { key: "papers", label: "Papers they can teach", kind: "csv", hint: "all", more: true },
+    { key: "unavailable", label: "Unavailable times", kind: "text", width: "w-36", hint: "e.g. Mon 1-3", more: true },
+    { key: "maxPerDay", label: "Max a day", kind: "int", width: "w-20", hint: "any", more: true },
+    { key: "maxInRow", label: "Max in a row", kind: "int", width: "w-20", hint: "usual", more: true },
   ],
   enrolment: [
     { key: "semester", label: "Sem", kind: "int", width: "w-16" },
@@ -148,6 +149,7 @@ export default function DataPage() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [find, setFind] = useState("");
+  const [more, setMore] = useState(false); // show the rarely needed columns
   const newRow = useRef(false);
   const tableEnd = useRef<HTMLTableSectionElement>(null);
 
@@ -240,6 +242,7 @@ export default function DataPage() {
       const found = validateDatasets(tablesToSave as unknown as Datasets, grid);
       setIssues(found);
       if (found.some((i) => i.severity === "error")) {
+        setMore(true); // the problem may be in one of them
         setMessage("Not saved yet: fix the problems listed in red, then save again.");
         return;
       }
@@ -251,7 +254,7 @@ export default function DataPage() {
         }
       }
       setDirty(false);
-      setMessage("All changes saved ✓");
+      setMessage("");
     } finally {
       setBusy(false);
     }
@@ -263,14 +266,23 @@ export default function DataPage() {
     return v === undefined || v === null || (col.hint && v === 0) ? "" : String(v);
   }
 
-  const cols = COLUMNS[active];
+  const allCols = COLUMNS[active];
+  const cols = allCols.filter((c) => more || !c.more);
+  const extraCols = allCols.filter((c) => c.more);
+  const filled = (row: Row, c: Col) => {
+    const v = row[c.key];
+    return Array.isArray(v) ? v.length > 0 : Boolean(v);
+  };
+  const extraUsed = extraCols.some((c) => tables[active].some((row) => filled(row, c)));
   const needle = find.trim().toLowerCase();
+  const matches = (row: Row, c: Col) => String(row[c.key] ?? "").toLowerCase().includes(needle);
   const visible = tables[active]
     .map((row, i) => ({ row, i }))
     .filter(
       ({ row }) =>
-        !needle || cols.some((c) => String(row[c.key] ?? "").toLowerCase().includes(needle))
+        !needle || allCols.some((c) => matches(row, c))
     );
+  const hiddenMatch = needle !== "" && visible.some(({ row }) => !cols.some((c) => matches(row, c)));
   const describe = (x: ValidationIssue) => `${x.sheet}${x.row ? ` (row ${x.row - 1})` : ""}: ${x.message}`;
   const cellCls =
     "rounded-md border border-transparent bg-transparent px-2 py-1 placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-400 focus:bg-white focus:outline-none";
@@ -280,21 +292,27 @@ export default function DataPage() {
       <DataTabs />
 
       <ActionBar>
-        <button onClick={saveAll} disabled={!dirty || busy} className={btnPrimary}>
-          {busy ? "Saving…" : dirty ? "Save all changes" : "Saved ✓"}
-        </button>
         <button onClick={addRow} className={btnSecondary}>
           + Add row
         </button>
-        <button
-          onClick={() => {
-            if (window.confirm("Discard every change since the last save?")) void reload();
-          }}
-          disabled={!dirty || busy}
-          className={btnSecondary}
-        >
-          Discard changes
-        </button>
+        {dirty ? (
+          <>
+            <button onClick={saveAll} disabled={busy} className={btnPrimary}>
+              {busy ? "Saving…" : "Save all changes"}
+            </button>
+            <button
+              onClick={() => {
+                if (window.confirm("Discard every change since the last save?")) void reload();
+              }}
+              disabled={busy}
+              className={btnSecondary}
+            >
+              Discard changes
+            </button>
+          </>
+        ) : (
+          <SavedNote />
+        )}
         <input
           type="search"
           value={find}
@@ -339,7 +357,25 @@ export default function DataPage() {
             {LABELS[key]} <span className="opacity-70">{tables[key].length}</span>
           </button>
         ))}
+        {extraCols.length > 0 && (
+          <button
+            onClick={() => setMore(!more)}
+            aria-expanded={more}
+            title={extraCols.map((c) => c.label).join(", ")}
+            className="ml-auto px-1 text-sm font-medium text-indigo-700 hover:underline"
+          >
+            {more ? "Fewer columns" : `${extraCols.length} more columns${extraUsed ? " (some filled in)" : ""}`}
+          </button>
+        )}
       </div>
+      {hiddenMatch && (
+        <p className="mt-3 text-sm text-slate-600">
+          Some of these rows match in a column that is not shown.{" "}
+          <button onClick={() => setMore(true)} className="font-medium underline">
+            Show all columns
+          </button>
+        </p>
+      )}
 
       {cols
         .filter((c) => c.suggest)

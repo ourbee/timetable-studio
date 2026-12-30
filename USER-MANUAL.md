@@ -133,7 +133,7 @@ exist.
 - **Departments allot their own teachers:** tick this if you only want to divide classes among departments. The app then makes sure that no students, room or department is in two places at once, that a department never needs more teachers at one time than it has, and (on the Check page) that each department gets its minimum classes and enough for its teachers' CAS minimums. It ignores which teacher takes which paper, and their daily and in-a-row limits. The Teachers page becomes optional: give each department its own timetable from Export, and it does the rest.
 - **For printouts:** your college's name and the date the timetable starts. Both appear on every export.
 
-Click **Save settings** when done. The app warns you if you leave with unsaved
+**Save settings** appears at the foot of the window as soon as you change something. Click it when done. The app warns you if you leave with unsaved
 changes.
 
 ---
@@ -254,9 +254,11 @@ this page for small fixes without re-uploading the whole spreadsheet:
 - Click any cell to change it. Names already in use are suggested as you type, so
   spellings stay the same.
 - **Find** narrows a long table to the rows you want.
+- Papers and Teachers have some columns that are rarely needed, such as *Fixed times* or
+  *Unavailable times*. Click **more columns**, above the table, to show them.
 - **+ Add row** adds a blank row to the current table.
 - The **✕** at the end of a row deletes it.
-- **Save all changes** re-runs the same plain-English checks as the upload and
+- **Save all changes** appears once you change something. It re-runs the same plain-English checks as the upload and
   refuses to save if there is a red problem.
 - **Discard changes** throws away unsaved edits and reloads the last
   saved version.
@@ -284,12 +286,11 @@ Before building anything, this page does the arithmetic a human would do to sani
   periods. It also shows where a class must be split into sections.
 - **Classes per semester:** the departments table shows how many classes each department gets in every semester. The app works this out from your subject combinations and papers. To set a minimum of your own for one semester, add a *Courses offered* row with the course type *ALL* and that semester.
 - **Courses and minimums:** whether each department gets the least number of classes you stated, and whether any student is offered a course the department does not run.
-- **Reserve classes:** if there is spare room in the grid, how it could be
-  handed out fairly.
 
 **Extra classes for departments** is the one thing you can change here. By itself, the timetable gives a department exactly the classes its papers need. If its teachers can take more, type how many extra classes a week it should have, in the box for the semester they are for. Leave a box empty for none.
 
 - *Can still take* shows how many more the department's own teachers could take, going by *Max classes* on the Data page. You cannot give more than that.
+- *Suggested* is how many more the app would give: first what the teachers still need for their CAS minimums, then a fair share of the free room in the grid. It is only a suggestion. **How the suggestions are worked out**, under the table, shows the steps.
 - Each extra class meets when that semester's students are free: the department's Major students, or, where it has no Major, the group named beside the box.
 - Regular classes are always placed first, so an extra never costs one its place. If an extra finds no room, the Generate page says so.
 - On the timetable it is called, for example, *English Extra (Sem 3)*. The department decides what it is used for and who takes it.
@@ -312,8 +313,11 @@ per paper per day) are honoured.
   moving classes around to cut the gaps in students' days.
 - When it's done it reports how many classes it placed and whether any could not
   be placed (with the reason).
+- It also checks the timetable for clashes each time you open the page, so a clash
+  brought in later, by a hand edit or a restored backup, shows here too. The
+  Edit page lists each one and suggests fixes.
 - You can look at it by **students**, **department** or **room**, or see the
-  **whole college** at once, and flip between **days down** (the usual view) and **days across** layouts.
+  **whole college** at once, and flip between **days down** (the usual view) and **days across** layouts. The app remembers your choice on every page.
 
 Shared classes are merged to save teachers, but only as far as your rooms and
 staff allow: if too many classes would need the one big hall, the app opens
@@ -354,10 +358,11 @@ How it works:
 
 Papers in the same **same-time group** move together, and a class with **fixed times** stays where the Papers sheet puts it.
 
-A banner at the top always tells you whether the whole timetable is currently
+The bar at the top always tells you whether the whole timetable is currently
 clash-free.
 
-**Fixing clashes.** Clashes are listed under Rooms, Teachers, Students and Times.
+**Fixing clashes.** One line above the timetable says how many clashes there are.
+Click **Show list** to see them, sorted into Rooms, Teachers, Students and Times.
 
 - **Suggest a fix**, next to a clash, offers a few ways out: another room at the
   same time, an exchange of rooms, a free time, two classes exchanging times, or
@@ -394,6 +399,9 @@ department writes in *which teacher* takes each class.
    - a teacher scheduled for too many classes **in a row** (the limit is on the Week page, or in their own
      row on the Teachers sheet),
    - a teacher given a class at a time or in a paper they **cannot take**.
+
+   You see the problems of the department you chose. A line below them says how
+   many there are in other departments; click it, then a department, to go there.
 4. A running table shows each teacher's class count against their CAS minimum,
    so you can see who still needs more classes.
 
@@ -407,27 +415,28 @@ them without touching the grid.
 When you're happy, come here to download the timetable in a form you can share,
 print or edit further.
 
-1. **Tick the views you want.** You can pick any mix of:
-   - the **Master timetable** (the whole college on one table),
-   - individual **semesters** (every class of that semester on one table),
-   - individual **cohorts** (one timetable per semester + major),
-   - individual **departments**,
-   - individual **rooms**.
-   Everything is ticked by default. For a quick start use *Whole college only*,
-   *Semester-wise* (one table for each semester), *Department-wise* (one table
-   for each department) or *Nothing*, then open a group to pick from it.
-2. Choose **days down** or **days across**, and whether to **include teacher
-   initials** (from the Teachers page) in the cells. If you ticked *Departments
-   allot their own teachers* in Settings, initials are left out unless you tick
-   them here.
+1. Under **Which timetables**, tick what you want. You can pick any mix of:
+   - **Whole college** (every class in one table),
+   - **Semesters** (every class of one semester in one table),
+   - **Students** (one timetable for each semester and major),
+   - **Departments**,
+   - **Rooms**.
+
+   Only *Whole college* is ticked to begin with. Ticking a row takes everything
+   in it. To pick single ones, click the number at the end of the row. *Select
+   all* and *Clear* tick or untick the whole list.
+2. Under **How they look**, choose **days down** or **days across**, and whether
+   to include **teacher initials** (from the Teachers page) in the cells. If you
+   ticked *Departments allot their own teachers* on the Week page, initials are
+   left out unless you tick them here.
 3. Click one of the three download buttons:
-   - **Excel spreadsheet (.xlsx)** — fully editable, one sheet per view. Best if
+   - **Excel spreadsheet (.xlsx)** — fully editable, one sheet per timetable. Best if
      you want to tweak it further or paste it elsewhere.
-   - **PDF** — one neat landscape page per view. Best for printing and emailing.
-   - **Word document (.docx)** — one landscape page per view. Best if you want
+   - **PDF** — one neat landscape page per timetable. Best for printing and emailing.
+   - **Word document (.docx)** — one landscape page per timetable. Best if you want
      to add college letterhead or notes.
 
-Any classes that could not be placed are listed under the master timetable, so
+Any classes that could not be placed are listed under the whole-college table, so
 nothing is ever silently dropped.
 
 ---

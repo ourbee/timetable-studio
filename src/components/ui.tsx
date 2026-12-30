@@ -32,13 +32,28 @@ export function Page({
   );
 }
 
-/** Stays in view while a long page scrolls underneath it. */
+/** Stays in view while a long page scrolls underneath it. Always tall enough for a
+ *  button, so nothing below moves when Save appears. */
 export function ActionBar({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky top-0 z-20 mt-5 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
+    <div className="sticky top-0 z-20 mt-5 flex min-h-16 flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
       {children}
     </div>
   );
+}
+
+/** The same at the foot of the window, for what comes after the choices above it. */
+export function BottomBar({ children }: { children: ReactNode }) {
+  return (
+    <div className="sticky bottom-0 z-20 my-4 flex min-h-16 flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-5 py-3 shadow-sm backdrop-blur">
+      {children}
+    </div>
+  );
+}
+
+/** In place of the Save button while there is nothing to save. */
+export function SavedNote() {
+  return <span className="text-sm text-slate-500">Saved ✓</span>;
 }
 
 const TONES = {

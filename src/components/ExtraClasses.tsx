@@ -5,16 +5,19 @@
 
 "use client";
 
-// Extra classes a week for each department, one box per semester.
+// Extra classes a week for each department, one box per semester, beside the
+// number the app suggests.
 
-import type { DeptReport } from "@/lib/model/feasibility";
+import type { DeptReport, ReserveRow } from "@/lib/model/feasibility";
 
 export function ExtraClasses({
   departments,
+  reserves,
   semesters,
   onChange,
 }: {
   departments: DeptReport[];
+  reserves: ReserveRow[];
   semesters: number[];
   onChange: (department: string, semester: number, count: number) => void;
 }) {
@@ -26,6 +29,7 @@ export function ExtraClasses({
             <th className="py-1.5 pr-2">Department</th>
             <th className="py-1.5 pr-2">Classes/wk</th>
             <th className="py-1.5 pr-2">Can still take</th>
+            <th className="py-1.5 pr-2">Suggested</th>
             {semesters.map((s) => (
               <th key={s} className="py-1.5 pr-2">Extra, Sem {s}</th>
             ))}
@@ -37,11 +41,18 @@ export function ExtraClasses({
             .filter((d) => d.extras.length > 0)
             .map((d) => {
               const left = Math.max(0, d.spare - d.extra);
+              const idea = reserves.find((r) => r.department === d.department);
               return (
                 <tr key={d.department} className="border-b border-slate-100 last:border-0">
                   <td className="py-1.5 pr-2 font-medium">{d.department}</td>
                   <td className="py-1.5 pr-2">{d.demand - d.extra}</td>
                   <td className="py-1.5 pr-2">{left}</td>
+                  <td className="py-1.5 pr-2">
+                    {idea ? idea.total : "–"}
+                    {!!idea?.shortfall && (
+                      <span className="text-xs text-amber-700"> ({idea.shortfall} for CAS)</span>
+                    )}
+                  </td>
                   {semesters.map((s) => {
                     const box = d.extras.find((x) => x.semester === s);
                     if (!box) return <td key={s} className="py-1.5 pr-2 text-slate-400">–</td>;

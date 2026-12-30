@@ -34,11 +34,9 @@ import { gridFor } from "@/lib/model/breaks";
 import { isAway, maxInRow, planningData, teachesDepartment, teachesPaper } from "@/lib/model/staffing";
 import { loadData, saveData } from "@/lib/client/api";
 import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
-import { ActionBar, FoldedList, Notice, Page, btnPrimary, card } from "@/components/ui";
-import TimetableGrid, {
-  Orientation,
-  OrientationToggle,
-} from "@/components/TimetableGrid";
+import { ActionBar, FoldedList, Notice, Page, SavedNote, btnPrimary, card } from "@/components/ui";
+import { useOrientation } from "@/lib/client/useOrientation";
+import TimetableGrid, { OrientationToggle } from "@/components/TimetableGrid";
 
 const keyOf = (p: { sectionId: string; session: number }) =>
   `${p.sectionId}#${p.session}`;
@@ -53,7 +51,12 @@ type CellItem = {
   key: string;
 };
 
-type Issue = { severity: "error" | "warning"; keys: string[]; text: string };
+type Issue = {
+  severity: "error" | "warning";
+  keys: string[]; // the classes to colour
+  about?: string[]; // the classes it concerns, when none is to be coloured
+  text: string;
+};
 
 export default function AssignPage() {
   const [draft, setDraft] = useState<TimetableDraft | null>(null);
@@ -64,7 +67,7 @@ export default function AssignPage() {
   const [dept, setDept] = useState("");
   const [assignments, setAssignments] = useState<Record<string, string>>({});
   const [general, setGeneral] = useState<GeneralSettings>(defaultGeneralSettings);
-  const [orientation, setOrientation] = useState<Orientation>("days-down");
+  const [orientation, setOrientation] = useOrientation();
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -244,6 +247,7 @@ export default function AssignPage() {
         issues.push({
           severity: "error",
           keys: [],
+          about: [...days.values()].flatMap((periods) => [...periods.values()]),
           text: `${t.initials} (${t.name}) now has ${total} classes this week — above their maximum of ${t.maxPerWeek}.`,
         });
       }
@@ -317,7 +321,7 @@ export default function AssignPage() {
       const r = await saveData("timetable:assignments", {
         teachers,
       } satisfies AssignmentsDoc);
-      setMessage(r.ok ? "Assignments saved." : `Not saved: ${r.error}`);
+      setMessage(r.ok ? "" : `Not saved: ${r.error}`);
       if (r.ok) setDirty(false);
     } finally {
       setSaving(false);
@@ -340,13 +344,22 @@ export default function AssignPage() {
     );
   if (!draft || !grid || !data) return <Page title="Assign teachers" />;
 
-  const errors = issues.filter((i) => i.severity === "error");
-  const warnings = issues.filter((i) => i.severity === "warning");
+  // only the chosen department's problems in full, and where the others are; one
+  // that touches two departments is shown in both
+  const deptsOf = (i: Issue) =>
+    new Set((i.about ?? i.keys).map((k) => sectionById.get(sectionIdOf(k))?.department ?? ""));
+  const here = issues.filter((i) => deptsOf(i).has(shownDept));
+  const errors = here.filter((i) => i.severity === "error");
+  const warnings = here.filter((i) => i.severity === "warning");
+  const elsewhere = issues.filter((i) => !deptsOf(i).has(shownDept));
+  const others = departments
+    .map((d) => ({ d, n: elsewhere.filter((i) => deptsOf(i).has(d)).length }))
+    .filter((x) => x.n > 0);
 
   return (
     <Page
       title="Assign teachers"
-      intro="Pick a department and type initials into each class. For a shared class, separate them with a comma. Problems show as you type."
+      intro="Pick a department and type initials into each class. For a shared class, separate them with a comma. The department's problems show as you type."
     >
       {general.deptsAllot && (
         <Notice tone="info">
@@ -368,9 +381,13 @@ export default function AssignPage() {
             </option>
           ))}
         </select>
-        <button onClick={() => void save()} disabled={!dirty || saving} className={btnPrimary}>
-          {saving ? "Saving…" : dirty ? "Save assignments" : "Saved ✓"}
-        </button>
+        {dirty ? (
+          <button onClick={() => void save()} disabled={saving} className={btnPrimary}>
+            {saving ? "Saving…" : "Save assignments"}
+          </button>
+        ) : (
+          <SavedNote />
+        )}
         <span className="ml-auto flex flex-wrap items-center gap-3">
           <OrientationToggle value={orientation} onChange={setOrientation} />
         </span>
@@ -393,6 +410,25 @@ export default function AssignPage() {
           <FoldedList items={warnings.map((i) => i.text)} show={3} />
         </Notice>
       )}
+      {elsewhere.length > 0 && (
+        <details className="mt-3 px-1 text-sm text-slate-600">
+          <summary className="cursor-pointer">
+            {elsewhere.length} {here.length > 0 ? "more " : ""}problem{elsewhere.length > 1 ? "s" : ""} in other
+            departments
+          </summary>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {others.map(({ d, n }) => (
+              <button
+                key={d}
+                onClick={() => setDept(d)}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium hover:bg-slate-100"
+              >
+                {d} <span className="font-normal text-slate-500">{n}</span>
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
 
       <section className={`${card} mt-4`}>
         <datalist id="dept-teacher-initials">
@@ -403,7 +439,7 @@ export default function AssignPage() {
           ))}
         </datalist>
 
-        <div className="mt-4">
+        <div>
           <TimetableGrid
             grid={gridFor(grid, null)}
             orientation={orientation}

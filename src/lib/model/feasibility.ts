@@ -490,7 +490,7 @@ export function computeFeasibility(
       "warning",
       `CAS minimums: the timetable will have fewer classes than the teachers need in ${short
         .map((d) => `${d.department} (${d.demand} of ${d.casFloor})`)
-        .join(", ")}. The table of reserve classes below proposes how to make up the rest.`
+        .join(", ")}. “Extra classes for departments” below suggests how to make up the rest.`
     );
 
   // Teachers shared between departments cannot be counted in full for each: also

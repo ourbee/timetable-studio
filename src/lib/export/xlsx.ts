@@ -8,7 +8,7 @@
 // bundle.
 
 import ExcelJS from "exceljs";
-import { FlatTable } from "./views";
+import { FlatTable, WHOLE_COLLEGE } from "./views";
 
 const HEADER_FILL: ExcelJS.Fill = {
   type: "pattern",
@@ -67,7 +67,7 @@ export async function buildTimetableWorkbook(
     ws.views = [{ state: "frozen", ySplit: 3 }];
 
     // Unplaced classes belong on the master sheet only
-    if (ti === 0 && unplacedNote.length > 0 && t.title === "Master timetable") {
+    if (ti === 0 && unplacedNote.length > 0 && t.title === WHOLE_COLLEGE) {
       ws.addRow([]);
       const warn = ws.addRow([`Not on the timetable (${unplacedNote.length}):`]);
       warn.font = { bold: true, color: { argb: "FF9A3412" } };

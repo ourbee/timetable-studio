@@ -5,12 +5,14 @@
 
 "use client";
 
-// The clashes on the board, sorted by what is wrong, each with ways to fix it.
+// The clashes on the board: one line with the count and "Fix all", so the
+// timetable stays in sight. The list, sorted by what is wrong and each with
+// ways to fix it, opens on request.
 
 import { useState } from "react";
 import type { Clash, ClashKind } from "@/lib/solver/engine";
 import type { Suggestion } from "@/lib/solver/suggest";
-import { btnPrimary } from "@/components/ui";
+import { btnPrimary, btnSecondary } from "@/components/ui";
 
 const KINDS: { kind: ClashKind; title: string }[] = [
   { kind: "room", title: "Rooms" },
@@ -24,17 +26,20 @@ export type Idea = Suggestion & { text: string };
 
 export default function ClashList({
   clashes,
+  note,
   busy,
   onSuggest,
   onApply,
   onFixAll,
 }: {
   clashes: Clash[];
+  note?: string; // why there may be clashes at all
   busy: string; // progress of "fix all", "" when idle
   onSuggest: (clash: Clash) => Promise<Idea[]>;
   onApply: (idea: Idea) => void;
   onFixAll: () => void;
 }) {
+  const [listed, setListed] = useState(false);
   const [open, setOpen] = useState<{ text: string; ideas: Idea[] | null } | null>(null);
 
   async function toggle(clash: Clash) {
@@ -90,18 +95,39 @@ export default function ClashList({
     </li>
   );
 
+  const groups = KINDS.map((k) => ({ ...k, list: clashes.filter((c) => c.kind === k.kind) })).filter(
+    (g) => g.list.length > 0
+  );
+
   return (
     <>
-      <div className="mt-2 flex flex-wrap items-center gap-3">
-        <button onClick={onFixAll} disabled={busy !== ""} className={btnPrimary}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="mr-auto">
+          <span className="font-semibold">
+            {clashes.length} clash{clashes.length > 1 ? "es" : ""}
+          </span>{" "}
+          · {groups.map((g) => `${g.title} ${g.list.length}`).join(" · ")}
+        </p>
+        <button
+          onClick={onFixAll}
+          disabled={busy !== ""}
+          title="Moves as few classes as it can. Locked classes and teachers stay as they are, and Undo brings it back."
+          className={btnPrimary}
+        >
           {busy || "Fix all by moving classes"}
         </button>
-        <span>Moves as few classes as it can. Locked classes and teachers stay as they are, and Undo brings it back.</span>
+        <button onClick={() => setListed(!listed)} aria-expanded={listed} className={btnSecondary}>
+          {listed ? "Hide list" : "Show list"}
+        </button>
       </div>
-      {KINDS.map(({ kind, title }) => {
-        const list = clashes.filter((c) => c.kind === kind);
-        if (list.length === 0) return null;
-        return (
+      {listed && (
+        <p className="mt-2">
+          {note && `${note} `}“Fix all” moves as few classes as it can. Locked classes and teachers stay as they are, and
+          Undo brings it back.
+        </p>
+      )}
+      {listed &&
+        groups.map(({ kind, title, list }) => (
           <div key={kind} className="mt-3">
             <p className="font-semibold">
               {title} ({list.length})
@@ -114,8 +140,7 @@ export default function ClashList({
               </details>
             )}
           </div>
-        );
-      })}
+        ))}
     </>
   );
 }

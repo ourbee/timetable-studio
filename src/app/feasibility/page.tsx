@@ -279,55 +279,60 @@ export default function FeasibilityPage() {
           the timetable again.
         </p>
         {saveError && <Notice tone="error">{saveError}</Notice>}
-        <ExtraClasses departments={report.departments} semesters={report.semestersChecked} onChange={setExtra} />
+        <ExtraClasses
+          departments={report.departments}
+          reserves={report.reserves}
+          semesters={report.semestersChecked}
+          onChange={setExtra}
+        />
         <p className="mt-2 text-xs text-slate-500">
           “Can still take” is what is left of the department&apos;s own teachers&apos; “Max classes” on the Data page.
+          “Suggested” is how many more to give, on top of any you have typed.
         </p>
-      </Fold>
-
-      <Fold title="Reserve classes to meet CAS minimums" summary="a proposal, department by department">
-        <p className="mt-1 text-sm text-slate-600">
-          Three steps, in order: <span className="font-medium">1)</span> cover every
-          department&apos;s CAS shortfall; <span className="font-medium">2)</span> share the
-          remaining free grid capacity in proportion to faculty strength;{" "}
-          <span className="font-medium">3)</span> place any last classes only where teachers
-          can realistically take them. This is only a proposal. To adopt any of it, fill in{" "}
-          <span className="font-medium">Extra classes for departments</span> above.
-        </p>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-left text-slate-500">
-                <th className="py-1.5 pr-2">Department</th>
-                <th className="py-1.5 pr-2">Teachers</th>
-                <th className="py-1.5 pr-2">Classes/wk</th>
-                <th className="py-1.5 pr-2">1 · CAS shortfall</th>
-                <th className="py-1.5 pr-2">2 · Proportional</th>
-                <th className="py-1.5 pr-2">3 · Final</th>
-                <th className="py-1.5 pr-2 font-semibold">Reserves total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.reserves.map((r, i) => (
-                <tr key={i} className="border-b border-slate-100 last:border-0">
-                  <td className="py-1.5 pr-2 font-medium">{r.department}</td>
-                  <td className="py-1.5 pr-2">{r.teacherCount}</td>
-                  <td className="py-1.5 pr-2">{r.demand}</td>
-                  <td className="py-1.5 pr-2">{r.shortfall}</td>
-                  <td className="py-1.5 pr-2">{r.proportionalExtra}</td>
-                  <td className="py-1.5 pr-2">{r.finalExtra}</td>
-                  <td className="py-1.5 pr-2 font-semibold">{r.total}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {report.reserveLeftover > 0 && (
+        <details className="mt-3 border-t border-slate-100 pt-3">
+          <summary className="cursor-pointer text-sm font-medium">How the suggestions are worked out</summary>
           <p className="mt-2 text-sm text-slate-600">
-            {report.reserveLeftover} room-slot(s) remain unallocated — no department can
-            realistically staff more.
+            Three steps, in order: <span className="font-medium">1)</span> cover every
+            department&apos;s CAS shortfall; <span className="font-medium">2)</span> share the
+            remaining free grid capacity in proportion to faculty strength;{" "}
+            <span className="font-medium">3)</span> place any last classes only where teachers
+            can realistically take them.
           </p>
-        )}
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-slate-500">
+                  <th className="py-1.5 pr-2">Department</th>
+                  <th className="py-1.5 pr-2">Teachers</th>
+                  <th className="py-1.5 pr-2">Classes/wk</th>
+                  <th className="py-1.5 pr-2">1 · CAS shortfall</th>
+                  <th className="py-1.5 pr-2">2 · Proportional</th>
+                  <th className="py-1.5 pr-2">3 · Final</th>
+                  <th className="py-1.5 pr-2 font-semibold">Suggested</th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.reserves.map((r, i) => (
+                  <tr key={i} className="border-b border-slate-100 last:border-0">
+                    <td className="py-1.5 pr-2 font-medium">{r.department}</td>
+                    <td className="py-1.5 pr-2">{r.teacherCount}</td>
+                    <td className="py-1.5 pr-2">{r.demand}</td>
+                    <td className="py-1.5 pr-2">{r.shortfall}</td>
+                    <td className="py-1.5 pr-2">{r.proportionalExtra}</td>
+                    <td className="py-1.5 pr-2">{r.finalExtra}</td>
+                    <td className="py-1.5 pr-2 font-semibold">{r.total}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {report.reserveLeftover > 0 && (
+            <p className="mt-2 text-sm text-slate-600">
+              {report.reserveLeftover} room-slot(s) remain unallocated — no department can
+              realistically staff more.
+            </p>
+          )}
+        </details>
       </Fold>
 
       {report.splits.length > 0 && (

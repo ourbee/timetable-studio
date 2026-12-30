@@ -8,7 +8,7 @@
 
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { FlatTable } from "./views";
+import { FlatTable, WHOLE_COLLEGE } from "./views";
 
 export function buildTimetablePdf(
   tables: FlatTable[],
@@ -49,7 +49,7 @@ export function buildTimetablePdf(
       margin: { left: 10, right: 10, top: 19, bottom: 10 },
     });
 
-    if (t.title === "Master timetable" && unplacedNote.length > 0) {
+    if (t.title === WHOLE_COLLEGE && unplacedNote.length > 0) {
       const y = (doc as unknown as { lastAutoTable: { finalY: number } })
         .lastAutoTable.finalY;
       doc.setFontSize(9);

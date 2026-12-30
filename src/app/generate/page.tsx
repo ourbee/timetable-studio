@@ -16,7 +16,8 @@ import type { AssignmentsDoc, Placement, TimetableDraft, TimetableVersion } from
 import { loadData, saveData } from "@/lib/client/api";
 import { Workspace, loadWorkspace } from "@/lib/client/workspace";
 import { BoardView, chipFor, entitiesOf, gridForView } from "@/lib/client/boardView";
-import TimetableGrid, { Orientation } from "@/components/TimetableGrid";
+import { useOrientation } from "@/lib/client/useOrientation";
+import TimetableGrid from "@/components/TimetableGrid";
 import ViewPicker from "@/components/ViewPicker";
 import { FoldedList, Notice, Page, btnPrimary, card } from "@/components/ui";
 
@@ -35,7 +36,7 @@ export default function GeneratePage() {
   const [keepTeachers, setKeepTeachers] = useState(true);
   const [view, setView] = useState<BoardView>("cohort");
   const [entity, setEntity] = useState("");
-  const [orientation, setOrientation] = useState<Orientation>("days-down");
+  const [orientation, setOrientation] = useOrientation();
 
   useEffect(() => {
     void (async () => {
@@ -144,6 +145,25 @@ export default function GeneratePage() {
     }
   }
 
+  // Checked afresh, the way the Edit page does it: hand edits, a restored backup
+  // or changed data can all bring in clashes after the timetable was made.
+  // null while the check is still running.
+  const [clashes, setClashes] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      if (!draft || !work) return;
+      setClashes(null);
+      const { buildEnvironment } = await import("@/lib/solver/plan");
+      const { findClashes } = await import("@/lib/solver/engine");
+      const env = buildEnvironment(draft.sections, work.data, work.grid, work.general, teachers);
+      if (!cancelled) setClashes(findClashes(env, draft.placements).length);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [draft, work, teachers]);
+
   const entities = useMemo(
     () => (draft ? entitiesOf(view, draft.sections, draft.placements) : []),
     [draft, view]
@@ -249,14 +269,26 @@ export default function GeneratePage() {
 
       {draft && (
         <>
-          <Notice tone={onlyExtras ? "warning" : draft.unplaced.length > 0 ? "error" : "ok"}>
+          <Notice
+            tone={
+              clashes || (draft.unplaced.length > 0 && !onlyExtras) ? "error" : onlyExtras ? "warning" : clashes === null ? "info" : "ok"
+            }
+          >
             <p className="font-semibold">
               {onlyExtras
                 ? `Every regular class is placed. ${draft.unplaced.length} extra class${draft.unplaced.length === 1 ? "" : "es"} found no room`
                 : draft.unplaced.length > 0
                 ? `${draft.placements.length} classes placed, ${draft.unplaced.length} could not be placed`
-                : `✓ All ${draft.placements.length} weekly classes placed, with no clashes`}
+                : `${clashes === 0 ? "✓ " : ""}All ${draft.placements.length} weekly classes placed${clashes === 0 ? ", with no clashes" : ""}`}
             </p>
+            {clashes === null && <p className="mt-1">Checking for clashes…</p>}
+            {!!clashes && (
+              <p className="mt-1">
+                {clashes} clash{clashes === 1 ? "" : "es"} on this timetable. The{" "}
+                <Link href="/editor" className="font-medium underline">Edit page</Link> lists{" "}
+                {clashes === 1 ? "it" : "them"} and suggests fixes.
+              </p>
+            )}
             {missing.length > 0 && (
               <>
                 <FoldedList items={missing} show={4} />
