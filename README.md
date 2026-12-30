@@ -9,7 +9,7 @@ Live at https://timetable-studio-plus.vercel.app/
 
 Created by **Ritwik Balo**. Licensed under the [MIT License](LICENSE).
 
-Read the [User Manual](USER-MANUAL.md)** — a plain-language
+Read the **[User Manual](USER-MANUAL.md)** — a plain-language
 guide to every page, also available inside the app under **Manual**.
 
 ## What makes it different
@@ -44,7 +44,7 @@ their own browser, so:
 - Anyone can open the app and build a timetable immediately — no passphrase.
 - One college's data can never be seen or overwritten by another; there is no
   shared workspace.
-- **Import & Data → Download backup** saves everything to a JSON file;
+- **Data → Upload & backup → Download backup** saves everything to a JSON file;
   **Restore from backup** loads it back — the way to keep data safe or move it
   between computers.
 
@@ -54,6 +54,7 @@ their own browser, so:
 2. Clone this repository and run `npm install`.
 3. `npm run dev`, then open <http://localhost:3000>. No environment variables or
    database setup are needed.
+4. `npm test` checks the planning, solving and feasibility rules on sample data.
 
 ## Project status
 

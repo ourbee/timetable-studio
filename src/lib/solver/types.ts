@@ -75,6 +75,7 @@ export type TimetableDraft = {
   softScore: number;
   planWarnings: string[];
   locks?: string[]; // "sectionId#session" entries pinned in the editor
+  dataStamp?: string; // fingerprint of the data and settings it was made from
 };
 
 // A named snapshot of the timetable, saved from the editor. Sections are

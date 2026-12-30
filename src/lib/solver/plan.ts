@@ -12,9 +12,9 @@ import {
   Datasets,
   GeneralSettings,
   TimeGrid,
-  baseComponent,
   normName,
 } from "@/lib/model/types";
+import { headcounts, paperFinder } from "@/lib/model/lookup";
 import { Claim, Section, SolveInput } from "./types";
 
 export type PlanResult = {
@@ -44,60 +44,54 @@ export function buildPlan(
     cohortsBySem.set(c.semester, list);
   });
 
-  const totals = new Map<string, number>();
-  data.enrolment.forEach((e) => {
-    if (!e.component && !e.option) totals.set(`${e.semester}|${normName(e.major)}`, e.students);
-  });
-  const optionCounts = new Map<string, number>();
-  data.enrolment.forEach((e) => {
-    if (e.component && e.option)
-      optionCounts.set(
-        `${e.semester}|${normName(e.major)}|${normName(e.component)}|${normName(e.option)}`,
-        e.students
-      );
-  });
+  const students = headcounts(data.enrolment);
 
   /* --- collect claims per paper --- */
-  const paperIndex = new Map<string, Datasets["papers"][number]>();
-  data.papers.forEach((p) =>
-    paperIndex.set(
-      `${normName(p.subject || p.department)}|${baseComponent(p.component)}|${p.semester}`,
-      p
-    )
-  );
+  const findPapers = paperFinder(data.papers);
 
   const claimsByPaper = new Map<string, Claim[]>();
   data.combinations.forEach((c) => {
     if (!semestersPlanned.includes(c.semester)) return;
     const majors = normName(c.major) === "all" ? cohortsBySem.get(c.semester) ?? [] : [c.major];
     c.options.forEach((subject) => {
-      const paper = paperIndex.get(
-        `${normName(subject)}|${baseComponent(c.component)}|${c.semester}`
-      );
-      if (!paper) {
+      const papers = findPapers(subject, c.component, c.semester);
+      if (papers.length === 0) {
         warnings.push(`Skipped: no paper for ${subject} as ${c.component} (Sem ${c.semester}).`);
         return;
       }
-      majors.forEach((major) => {
-        const strength = totals.get(`${c.semester}|${normName(major)}`);
-        let attendees: number | null = null;
-        if (strength !== undefined) {
-          attendees =
-            c.options.length <= 1
-              ? strength
-              : (optionCounts.get(
-                  `${c.semester}|${normName(major)}|${normName(c.component)}|${normName(subject)}`
-                ) ?? Math.ceil(strength / c.options.length));
-        }
-        const list = claimsByPaper.get(normName(paper.name)) ?? [];
-        list.push({ semester: c.semester, major, component: c.component, option: subject, attendees });
-        claimsByPaper.set(normName(paper.name), list);
+      // the option's students attend every paper it runs
+      papers.forEach((paper) => {
+        const key = normName(paper.name);
+        const list = claimsByPaper.get(key) ?? [];
+        majors.forEach((major) =>
+          list.push({
+            semester: c.semester,
+            major,
+            component: c.component,
+            option: subject,
+            attendees: students.attendees(c, major, subject),
+          })
+        );
+        claimsByPaper.set(key, list);
       });
     });
   });
 
+  // a paper nobody's combination asks for is never scheduled — say so
+  data.papers.forEach((p) => {
+    if (semestersPlanned.includes(p.semester) && !claimsByPaper.has(normName(p.name)))
+      warnings.push(`Not scheduled: no combination in Sem ${p.semester} uses "${p.name}".`);
+  });
+
   /* --- pack claims into sections (first-fit decreasing) --- */
-  const sections: Section[] = [];
+  type Draft = {
+    paper: Datasets["papers"][number];
+    units: Claim[];
+    biggest: number; // largest single claim: sections cannot go below this
+    packCap: number;
+    bins: { size: number; claims: Claim[] }[];
+  };
+  const drafts: Draft[] = [];
 
   claimsByPaper.forEach((claims, paperKey) => {
     const paper = data.papers.find((p) => normName(p.name) === paperKey)!;
@@ -108,13 +102,12 @@ export function buildPlan(
     const cap = caps[0] ?? 0;
     if (cap === 0) {
       warnings.push(
-        `Skipped "${paper.name}": no room of type "${paper.roomType}" exists.`
+        paper.roomType
+          ? `Skipped "${paper.name}": no room of type "${paper.roomType}" exists.`
+          : `Skipped "${paper.name}": the Rooms sheet is empty.`
       );
       return;
     }
-    // Pack sections to a size several rooms can host, not just the single
-    // biggest one — otherwise every shared class fights for one hall.
-    const packCap = caps.length >= 2 ? Math.max(caps[1], Math.ceil(cap / 2)) : cap;
 
     // split any single claim bigger than the biggest room into parts
     const units: Claim[] = [];
@@ -135,26 +128,28 @@ export function buildPlan(
         units.push(cl);
       }
     });
-
-    // first-fit decreasing bin packing (an oversize single claim still gets
-    // its own bin and will simply need one of the biggest rooms)
     units.sort((a, b) => (b.attendees ?? 0) - (a.attendees ?? 0));
-    const bins: { size: number; claims: Claim[] }[] = [];
-    units.forEach((u) => {
-      const need = u.attendees ?? 0;
-      const bin = bins.find((b) => b.size + need <= packCap);
-      if (bin) {
-        bin.size += need;
-        bin.claims.push(u);
-      } else {
-        bins.push({ size: need, claims: [u] });
-      }
-    });
 
+    // Start generously merged; relieveBigRooms() opens parallel sections
+    // wherever that would leave too many classes fighting for too few halls.
+    const packCap = caps.length >= 2 ? Math.max(caps[1], Math.ceil(cap / 2)) : cap;
+    drafts.push({
+      paper,
+      units,
+      biggest: units[0]?.attendees ?? 0,
+      packCap,
+      bins: pack(units, packCap),
+    });
+  });
+
+  relieveBigRooms(drafts, data, grid);
+
+  const sections: Section[] = [];
+  drafts.forEach(({ paper, bins }) => {
     bins.forEach((bin, i) => {
       const known = bin.claims.filter((c) => c.attendees !== null);
       sections.push({
-        id: `${paperKey}#${i + 1}`,
+        id: `${normName(paper.name)}#${i + 1}`,
         label: bins.length > 1 ? `${paper.name} · Sec ${i + 1}` : paper.name,
         paper: paper.name,
         department: paper.department,
@@ -180,6 +175,141 @@ export function buildPlan(
   });
 
   return { sections, input, warnings, semestersPlanned };
+}
+
+/* ---------- Section sizes vs the rooms that exist ---------- */
+
+// first-fit decreasing (an oversize single claim still gets its own bin and
+// will simply need one of the biggest rooms)
+function pack(units: Claim[], packCap: number) {
+  const bins: { size: number; claims: Claim[] }[] = [];
+  units.forEach((u) => {
+    const need = u.attendees ?? 0;
+    const bin = bins.find((b) => b.size + need <= packCap);
+    if (bin) {
+      bin.size += need;
+      bin.claims.push(u);
+    } else {
+      bins.push({ size: need, claims: [u] });
+    }
+  });
+  return bins;
+}
+
+export function weeklyTeachingPeriods(grid: TimeGrid): number {
+  return grid.days
+    .filter((d) => d.enabled)
+    .reduce(
+      (s, d) => s + d.periods - d.breakPeriods.filter((p) => p >= 1 && p <= d.periods).length,
+      0
+    );
+}
+
+export type RoomPressure = {
+  roomType: string; // "" = counting every room
+  over: number; // classes with MORE students than this…
+  rooms: string[]; // …fit only these rooms
+  needed: number; // periods per week those classes need
+  available: number; // periods per week those rooms offer
+};
+
+type RoomNeed = { size: number; roomType: string; periods: number };
+
+/** For every room size: do the classes too big for it fit the rooms above it? */
+export function roomPressure(
+  needs: RoomNeed[],
+  rooms: Datasets["rooms"],
+  weeklyPeriods: number
+): RoomPressure[] {
+  const out: RoomPressure[] = [];
+  const types = new Set(["", ...needs.map((n) => normName(n.roomType))]);
+  types.forEach((type) => {
+    const pool = rooms.filter((r) => !type || normName(r.type) === type);
+    const asking = needs.filter((n) => !type || normName(n.roomType) === type);
+    const levels = [0, ...new Set(pool.map((r) => r.capacity))].sort((a, b) => b - a);
+    levels.forEach((over) => {
+      const fits = pool.filter((r) => r.capacity > over);
+      if (fits.length === 0) return;
+      out.push({
+        roomType: type && (pool[0]?.type ?? type),
+        over,
+        rooms: fits.map((r) => r.room),
+        // unknown sizes (0) still need a room of some kind
+        needed: asking
+          .filter((n) => over === 0 || n.size > over)
+          .reduce((s, n) => s + n.periods, 0),
+        available: fits.length * weeklyPeriods,
+      });
+    });
+  });
+  return out;
+}
+
+// Merging saves teachers but creates big classes, and a college usually has
+// very few big halls. While the classes that need the big rooms ask for more
+// than those rooms can comfortably give, re-pack one shared paper into smaller
+// parallel sections — always in the department with the most teaching time to
+// spare, and never beyond what its teachers can carry.
+const COMFORTABLE = 0.8;
+
+function relieveBigRooms(
+  drafts: {
+    paper: Datasets["papers"][number];
+    units: Claim[];
+    biggest: number;
+    packCap: number;
+    bins: { size: number; claims: Claim[] }[];
+  }[],
+  data: Datasets,
+  grid: TimeGrid
+) {
+  const weekly = weeklyTeachingPeriods(grid);
+  const load = new Map<string, number>(); // department → classes per week
+  drafts.forEach((d) => {
+    const dept = normName(d.paper.department);
+    load.set(dept, (load.get(dept) ?? 0) + d.bins.length * d.paper.sessionsPerWeek);
+  });
+  const ceiling = (dept: string) => {
+    const own = data.teachers.filter((t) => normName(t.department) === dept);
+    return own.length === 0 ? Infinity : own.reduce((s, t) => s + t.maxPerWeek, 0);
+  };
+  const spare = (dept: string) => ceiling(dept) - (load.get(dept) ?? 0);
+
+  for (;;) {
+    const needs = drafts.flatMap((d) =>
+      d.bins.map((b) => ({
+        size: b.size,
+        roomType: d.paper.roomType,
+        periods: d.paper.sessionsPerWeek * d.paper.periodsPerSession,
+      }))
+    );
+    const tight = roomPressure(needs, data.rooms, weekly).filter(
+      (p) => p.over > 0 && p.needed > p.available * COMFORTABLE
+    );
+
+    let best: { d: (typeof drafts)[number]; cap: number; bins: typeof drafts[number]["bins"]; left: number } | null = null;
+    for (const p of tight) {
+      for (const d of drafts) {
+        if (p.roomType && normName(d.paper.roomType) !== normName(p.roomType)) continue;
+        if (d.packCap <= p.over || d.biggest > p.over) continue;
+        if (!d.bins.some((b) => b.size > p.over)) continue;
+        const bins = pack(d.units, p.over);
+        const extra = (bins.length - d.bins.length) * d.paper.sessionsPerWeek;
+        const left = spare(normName(d.paper.department)) - extra;
+        if (left < 0) continue;
+        if (!best || left > best.left) best = { d, cap: p.over, bins, left };
+      }
+      if (best) break; // settle the biggest rooms first
+    }
+    if (!best) return;
+    const dept = normName(best.d.paper.department);
+    load.set(
+      dept,
+      (load.get(dept) ?? 0) + (best.bins.length - best.d.bins.length) * best.d.paper.sessionsPerWeek
+    );
+    best.d.packCap = best.cap;
+    best.d.bins = best.bins;
+  }
 }
 
 // The non-section half of a SolveInput. The editor calls this directly with
@@ -225,24 +355,35 @@ export function buildEnvironment(
 
 /* ---------- Clash logic (also reused by the future editor) ---------- */
 
-// Two sections clash when a student could attend both: they share a cohort
-// (semester+major) via components of DIFFERENT kinds. Two options of the SAME
-// component never clash (a student picks one), and two parts of a split claim
-// hold different students.
+// Two sections clash when a student could attend both, i.e. they share a
+// cohort (semester + major) and either
+//   - serve components of DIFFERENT kinds, or
+//   - are DIFFERENT PAPERS of the same option (Major paper 1 and paper 2).
+// Different options of one component never clash (a student picks one), and
+// neither do parallel sections of one paper (they hold different students).
 export function sectionsClash(a: Section, b: Section): boolean {
   for (const ca of a.claims) {
     for (const cb of b.claims) {
       if (ca.semester !== cb.semester) continue;
       if (normName(ca.major) !== normName(cb.major)) continue;
       if (normName(ca.component) !== normName(cb.component)) return true;
-      // same component: different options → disjoint students; same option
-      // can only co-occur as split parts → also disjoint
+      if (
+        normName(ca.option) === normName(cb.option) &&
+        normName(a.paper) !== normName(b.paper)
+      )
+        return true;
     }
   }
   return false;
 }
 
+// The editor asks for these on every hover and click, so remember them for as
+// long as the same section list is in use.
+const clashCache = new WeakMap<Section[], Map<string, Set<string>>>();
+
 export function buildClashSets(sections: Section[]): Map<string, Set<string>> {
+  const cached = clashCache.get(sections);
+  if (cached) return cached;
   const map = new Map<string, Set<string>>();
   sections.forEach((s) => map.set(s.id, new Set()));
   for (let i = 0; i < sections.length; i++) {
@@ -253,5 +394,6 @@ export function buildClashSets(sections: Section[]): Map<string, Set<string>> {
       }
     }
   }
+  clashCache.set(sections, map);
   return map;
 }

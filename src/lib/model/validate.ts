@@ -54,7 +54,7 @@ export function validateDatasets(
     if (!p.component)
       err("Papers", row, `Paper "${p.name}": Course Type is blank (Major, Minor, IDC, AEC, CVAC…).`);
     if (paperNames.has(normName(p.name)))
-      err("Papers", row, `Two rows both come out as "${p.name}" — same Subject, Course Type and Semester. Merge them into one row.`);
+      err("Papers", row, `Two rows both come out as "${p.name}". If they are different papers, give each its own Title; if not, merge them into one row.`);
     paperNames.add(normName(p.name));
     if (!p.department) err("Papers", row, `Paper "${p.name}" has no "Department offered by".`);
     if (!Number.isInteger(p.semester) || p.semester < 1 || p.semester > MAX_SEMESTER)
@@ -133,6 +133,20 @@ export function validateDatasets(
     if (total !== undefined && sum > total)
       warn("Enrolment", undefined,
         `For ${major} (Sem ${sem}), the ${component} option counts add up to ${sum}, more than the total strength ${total}.`);
+  });
+
+  // Option-count rows must name something the major is actually offered
+  data.enrolment.forEach((e, i) => {
+    if (!e.component || !e.option || data.combinations.length === 0) return;
+    const offered = data.combinations.filter(
+      (c) =>
+        c.semester === e.semester &&
+        normName(c.component) === normName(e.component) &&
+        [normName(e.major), "all"].includes(normName(c.major))
+    );
+    if (!offered.some((c) => c.options.some((o) => normName(o) === normName(e.option))))
+      warn("Enrolment", i + 2,
+        `${e.major} (Sem ${e.semester}) is not offered "${e.option}" as ${e.component}, so this count is ignored. Check the spelling against Combinations.`);
   });
 
   /* ---------- Cross-references ---------- */

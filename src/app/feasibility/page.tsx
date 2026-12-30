@@ -9,6 +9,8 @@
 // stored data and settings, and renders the plain-English report.
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Fold, FoldedList, Notice, Page } from "@/components/ui";
 import {
   DATASET_KEYS,
   Datasets,
@@ -69,51 +71,66 @@ export default function FeasibilityPage() {
     })();
   }, []);
 
-  if (empty) {
+  if (empty)
     return (
-      <main className="mx-auto max-w-4xl px-6 py-12">
-        <h1 className="text-2xl font-bold tracking-tight">Feasibility Check</h1>
-        <p className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          No data to check yet — load your workbook (or the sample) on the Import &amp; Data
-          page first.
-        </p>
-      </main>
+      <Page title="Check it's possible">
+        <Notice tone="warning">
+          There is no data yet.{" "}
+          <Link href="/import" className="font-medium underline">
+            Add your data
+          </Link>{" "}
+          first.
+        </Notice>
+      </Page>
     );
-  }
+  if (!report)
+    return (
+      <Page title="Check it's possible">
+        <p className="mt-4 text-slate-500">Checking…</p>
+      </Page>
+    );
 
-  if (!report) {
-    return <main className="mx-auto max-w-4xl px-6 py-12 text-slate-500">Checking…</main>;
-  }
+  // everything the report found, most serious first, in one list
+  const found = [
+    ...report.notes.map((n) => ({ severity: n.severity, text: n.message })),
+    ...report.cohorts.flatMap((c) =>
+      c.problems.map((p) => ({ severity: c.verdict, text: `Sem ${c.semester} ${c.major}: ${p}` }))
+    ),
+    ...report.departments.flatMap((d) =>
+      d.messages.map((m) => ({ severity: d.verdict, text: `${d.department}: ${m}` }))
+    ),
+  ];
+  const mustFix = found.filter((x) => x.severity === "error").map((x) => x.text);
+  const watch = found.filter((x) => x.severity !== "error").map((x) => x.text);
+  const count = (list: { verdict: Verdict }[]) => {
+    const n = list.filter((x) => x.verdict !== "ok").length;
+    return n === 0 ? `all ${list.length} fine` : `${n} of ${list.length} need a look`;
+  };
 
   return (
-    <main className="mx-auto max-w-4xl px-6 py-12">
-      <h1 className="text-2xl font-bold tracking-tight">Feasibility Check</h1>
-      <p className="mt-1 text-slate-600">
-        Plain arithmetic, before any solving: can a timetable exist at all — and if not,
-        exactly why not.
-      </p>
-
-      <div className={`mt-6 rounded-xl border px-5 py-4 ${VERDICT_STYLE[report.verdict]}`}>
+    <Page title="Check it's possible" intro="Plain arithmetic, before anything is generated: is there enough time, room and staff?">
+      <div className={`mt-5 rounded-xl border px-5 py-4 ${VERDICT_STYLE[report.verdict]}`}>
         <p className="text-lg font-semibold">{VERDICT_WORD[report.verdict]}</p>
         <p className="mt-0.5 text-sm opacity-80">
-          Checked semester(s) {report.semestersChecked.join(", ") || "—"} ·{" "}
-          {report.slots.roomCount} rooms · {report.slots.weeklySlots} teaching slots/week ·{" "}
-          {report.slots.roomSlots} room-slots in total
+          Semester(s) {report.semestersChecked.join(", ") || "—"} · {report.slots.roomCount} rooms ·{" "}
+          {report.slots.weeklySlots} teaching periods a week
         </p>
       </div>
 
-      {report.notes.length > 0 && (
-        <section className="mt-6 space-y-2">
-          {report.notes.map((n, i) => (
-            <p key={i} className={`rounded-lg border px-4 py-3 text-sm ${VERDICT_STYLE[n.severity]}`}>
-              {n.message}
-            </p>
-          ))}
-        </section>
+      {mustFix.length > 0 && (
+        <Notice tone="error">
+          <p className="font-semibold">Fix first</p>
+          <FoldedList items={mustFix} show={8} />
+        </Notice>
+      )}
+      {watch.length > 0 && (
+        <Notice tone="warning">
+          <p className="font-semibold">Worth knowing</p>
+          <FoldedList items={watch} />
+        </Notice>
       )}
 
-      <section className="mt-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold">Student load, cohort by cohort</h2>
+      <Fold title="Student load" summary={count(report.cohorts)}>
         <p className="mt-1 text-sm text-slate-600">
           Every class in a cohort&apos;s bundle occupies one of the week&apos;s{" "}
           {report.slots.weeklySlots} slots for those students — the bundle must fit.
@@ -124,7 +141,7 @@ export default function FeasibilityPage() {
               <th className="py-1.5 pr-2">Sem</th>
               <th className="py-1.5 pr-2">Major</th>
               <th className="py-1.5 pr-2">Strength</th>
-              <th className="py-1.5 pr-2">Classes/week</th>
+              <th className="py-1.5 pr-2">Periods/week</th>
               <th className="py-1.5" />
             </tr>
           </thead>
@@ -135,7 +152,7 @@ export default function FeasibilityPage() {
                 <td className="py-1.5 pr-2 font-medium">{c.major}</td>
                 <td className="py-1.5 pr-2">{c.strength ?? "?"}</td>
                 <td className="py-1.5 pr-2">
-                  {c.weeklySessions} of {c.weeklySlots}
+                  {c.weeklyPeriods} of {c.weeklySlots}
                 </td>
                 <td className="py-1.5">
                   <Chip v={c.verdict} />
@@ -144,21 +161,9 @@ export default function FeasibilityPage() {
             ))}
           </tbody>
         </table>
-        {report.cohorts.flatMap((c) => c.problems).length > 0 && (
-          <ul className="mt-3 space-y-1 text-sm text-red-800">
-            {report.cohorts.flatMap((c) =>
-              c.problems.map((p, i) => (
-                <li key={c.major + i}>
-                  ✕ <span className="font-medium">{c.major}:</span> {p}
-                </li>
-              ))
-            )}
-          </ul>
-        )}
-      </section>
+      </Fold>
 
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold">Departments: demand vs capacity vs CAS</h2>
+      <Fold title="Departments: classes needed, capacity and CAS" summary={count(report.departments)}>
         <p className="mt-1 text-sm text-slate-600">
           Demand is a range: the low end assumes shared classes are merged wherever a room
           allows; the high end gives every cohort its own class. CAS floor = the classes the
@@ -199,22 +204,9 @@ export default function FeasibilityPage() {
         <p className="mt-2 text-xs text-slate-400">
           *Usable = weekly classes possible after subtracting each teacher&apos;s off-day.
         </p>
-        {report.departments.flatMap((d) => d.messages).length > 0 && (
-          <ul className="mt-3 space-y-1 text-sm text-slate-700">
-            {report.departments.flatMap((d) =>
-              d.messages.map((m, i) => (
-                <li key={d.department + i}>
-                  {d.verdict === "error" ? "✕" : "⚠"}{" "}
-                  <span className="font-medium">{d.department}:</span> {m}
-                </li>
-              ))
-            )}
-          </ul>
-        )}
-      </section>
+      </Fold>
 
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold">Reserve-class proposal</h2>
+      <Fold title="Reserve classes to meet CAS minimums" summary="a proposal, department by department">
         <p className="mt-1 text-sm text-slate-600">
           Three steps, in order: <span className="font-medium">1)</span> cover every
           department&apos;s CAS shortfall; <span className="font-medium">2)</span> share the
@@ -257,11 +249,10 @@ export default function FeasibilityPage() {
             realistically staff more.
           </p>
         )}
-      </section>
+      </Fold>
 
       {report.splits.length > 0 && (
-        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold">Classes that must split into sections</h2>
+        <Fold title="Classes that must split into sections" summary={`${report.splits.length}`}>
           <p className="mt-1 text-sm text-slate-600">
             These groups exceed every suitable room, so parallel sections are unavoidable
             (each needs its own teacher and room at the same time).
@@ -273,13 +264,13 @@ export default function FeasibilityPage() {
               </li>
             ))}
           </ul>
-        </section>
+        </Fold>
       )}
 
       <p className="mt-6 text-xs text-slate-400">
         Report generated {new Date(report.generatedAt).toLocaleString()}. Change data or
         settings and revisit this page to re-check.
       </p>
-    </main>
+    </Page>
   );
 }

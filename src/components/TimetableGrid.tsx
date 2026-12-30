@@ -60,6 +60,8 @@ type Props<T> = {
   onCellClick?: (day: string, period: number) => void;
   /** extra classes for a teaching cell (e.g. highlight a move target) */
   cellClass?: (day: string, period: number) => string;
+  /** tooltip for a teaching cell (e.g. why a class cannot go there) */
+  cellTitle?: (day: string, period: number) => string | undefined;
 };
 
 export default function TimetableGrid<T>({
@@ -69,6 +71,7 @@ export default function TimetableGrid<T>({
   renderItem,
   onCellClick,
   cellClass,
+  cellTitle,
 }: Props<T>) {
   const days = grid.days.filter((d) => d.enabled);
   const maxPeriods = Math.max(0, ...days.map((d) => d.periods));
@@ -88,6 +91,7 @@ export default function TimetableGrid<T>({
       <td
         key={`${day.name}|${period}`}
         onClick={clickable ? () => onCellClick!(day.name, period) : undefined}
+        title={clickable ? cellTitle?.(day.name, period) : undefined}
         className={`border border-slate-200 px-1.5 py-1.5 align-top ${
           beyond
             ? "bg-slate-100"

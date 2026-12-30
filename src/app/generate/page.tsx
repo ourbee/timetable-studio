@@ -5,75 +5,97 @@
 
 "use client";
 
-// Generate: build the section plan from stored data, run the solver, show
-// the draft master timetable in cohort / department / room views, and save
-// it as "timetable:draft" (the editor stage will pick it up from there).
+// Generate: build the section plan from stored data, run the solver, and save
+// the result as "timetable:draft" (the Edit step picks it up from there).
+// Classes locked in the editor keep their place when generating again.
 
 import { useEffect, useMemo, useState } from "react";
-import {
-  DATASET_KEYS,
-  Datasets,
-  GeneralSettings,
-  TimeGrid,
-  defaultGeneralSettings,
-  defaultTimeGrid,
-  normName,
-} from "@/lib/model/types";
+import Link from "next/link";
 import type { PlanResult } from "@/lib/solver/plan";
-import type { TimetableDraft } from "@/lib/solver/types";
+import type { Placement, TimetableDraft, TimetableVersion } from "@/lib/solver/types";
 import { loadData, saveData } from "@/lib/client/api";
-import TimetableGrid, {
-  Orientation,
-  OrientationToggle,
-} from "@/components/TimetableGrid";
+import { Workspace, loadWorkspace } from "@/lib/client/workspace";
+import { BoardView, chipFor, entitiesOf } from "@/lib/client/boardView";
+import TimetableGrid, { Orientation } from "@/components/TimetableGrid";
+import ViewPicker from "@/components/ViewPicker";
+import { FoldedList, Notice, Page, btnPrimary, card } from "@/components/ui";
 
-type ViewKind = "cohort" | "department" | "room";
-
-// sentinel for the "show everything at once" master view
-const ALL = "All — entire master table";
+const RESTARTS = 6;
+const MAX_VERSIONS = 12;
+const keyOf = (p: Placement) => `${p.sectionId}#${p.session}`;
 
 export default function GeneratePage() {
+  const [work, setWork] = useState<Workspace | null>(null);
   const [plan, setPlan] = useState<PlanResult | null>(null);
   const [draft, setDraft] = useState<TimetableDraft | null>(null);
-  const [grid, setGrid] = useState<TimeGrid | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [empty, setEmpty] = useState(false);
-  const [viewKind, setViewKind] = useState<ViewKind>("cohort");
+  const [view, setView] = useState<BoardView>("cohort");
   const [entity, setEntity] = useState("");
   const [orientation, setOrientation] = useState<Orientation>("days-across");
 
   useEffect(() => {
     void (async () => {
-      const g = (await loadData<TimeGrid>("time_grid")) ?? defaultTimeGrid();
-      const general =
-        (await loadData<GeneralSettings>("general")) ?? defaultGeneralSettings();
-      const data = {} as Datasets;
-      for (const key of DATASET_KEYS) {
-        (data as unknown as Record<string, unknown[]>)[key] =
-          (await loadData<unknown[]>(`dataset:${key}`)) ?? [];
-      }
-      if (data.combinations.length === 0 || data.papers.length === 0) {
+      const w = await loadWorkspace();
+      if (w.data.combinations.length === 0 || w.data.papers.length === 0) {
         setEmpty(true);
         return;
       }
       const { buildPlan } = await import("@/lib/solver/plan");
-      setGrid(g);
-      setPlan(buildPlan(data, g, general));
-      const saved = await loadData<TimetableDraft>("timetable:draft");
-      if (saved) setDraft(saved);
+      setWork(w);
+      setPlan(buildPlan(w.data, w.grid, w.general));
+      setDraft(await loadData<TimetableDraft>("timetable:draft"));
     })();
   }, []);
 
   async function generate() {
-    if (!plan) return;
-    setBusy(true);
-    setMessage("Solving…");
-    // brief pause so the button state paints before the solver runs
-    await new Promise((r) => setTimeout(r, 30));
+    if (!plan || !work) return;
+    const locks = new Set(draft?.locks ?? []);
+    if (draft?.editedAt) {
+      const kept = locks.size > 0 ? ` The ${locks.size} class(es) you locked will stay where they are.` : "";
+      const ok = window.confirm(
+        `You have edited this timetable by hand. Generating again replaces those changes.${kept}\n\n` +
+          "The current timetable will be kept under Saved versions on the Edit page. Continue?"
+      );
+      if (!ok) return;
+      const versions = (await loadData<TimetableVersion[]>("timetable:versions")) ?? [];
+      const saved =
+        versions.length < MAX_VERSIONS &&
+        (
+          await saveData("timetable:versions", [
+            ...versions,
+            {
+              id: `${Date.now()}-auto`,
+              name: `Before generating again (${new Date().toLocaleDateString()})`,
+              savedAt: new Date().toISOString(),
+              sections: draft.sections,
+              placements: draft.placements,
+              locks: [...locks],
+            } satisfies TimetableVersion,
+          ])
+        ).ok;
+      if (
+        !saved &&
+        !window.confirm("The current timetable could NOT be kept: there is no room for another version. Replace it anyway?")
+      )
+        return;
+    }
+
+    setMessage("");
+    setBusy("Solving…");
     try {
-      const { solve } = await import("@/lib/solver/engine");
-      const result = solve(plan.input, { restarts: 6, seed: Date.now() % 100000 });
+      const { solveInSteps } = await import("@/lib/solver/engine");
+      const fixed = (draft?.placements ?? []).filter((p) => locks.has(keyOf(p)));
+      const result = await solveInSteps(
+        plan.input,
+        { restarts: RESTARTS, seed: Date.now() % 100000, fixed },
+        (n) => setBusy(`Solving… attempt ${n}`)
+      );
+      // a lock survives only if its class really is still in the same place
+      const where = (p: Placement) => `${keyOf(p)}|${p.day}|${p.period}|${p.room}`;
+      const now = new Set(result.placements.map(where));
+      const stillLocked = fixed.filter((p) => now.has(where(p))).map(keyOf);
       const newDraft: TimetableDraft = {
         generatedAt: new Date().toISOString(),
         sections: plan.sections,
@@ -81,225 +103,160 @@ export default function GeneratePage() {
         unplaced: result.unplaced,
         softScore: result.softScore,
         planWarnings: plan.warnings,
+        locks: stillLocked,
+        dataStamp: work.stamp,
       };
       setDraft(newDraft);
       const r = await saveData("timetable:draft", newDraft);
-      setMessage(
-        r.ok
-          ? `Draft generated and saved (${result.elapsedMs} ms).`
-          : `Draft generated — but not saved: ${r.error}`
-      );
+      const notes = [
+        r.ok ? "Timetable generated and saved." : `Timetable generated, but NOT saved: ${r.error}`,
+      ];
+      if (fixed.length > stillLocked.length)
+        notes.push(`${fixed.length - stillLocked.length} locked class(es) no longer fit and were moved.`);
+      const teachers = await loadData<{ teachers?: Record<string, string> }>("timetable:assignments");
+      if (Object.keys(teachers?.teachers ?? {}).length > 0)
+        notes.push("Teacher initials were kept, but classes have moved — check the Teachers page.");
+      setMessage(notes.join(" "));
     } finally {
-      setBusy(false);
+      setBusy("");
     }
   }
 
-  /* ---------- view data ---------- */
-
-  const entities = useMemo(() => {
-    if (!draft) return [];
-    if (viewKind === "room") {
-      return [...new Set(draft.placements.map((p) => p.room))].sort();
-    }
-    if (viewKind === "department") {
-      return [...new Set(draft.sections.map((s) => s.department))].sort();
-    }
-    const set = new Map<string, string>();
-    draft.sections.forEach((s) =>
-      s.claims.forEach((c) =>
-        set.set(`${c.semester}|${normName(c.major)}`, `Sem ${c.semester} · ${c.major}`)
-      )
-    );
-    return [...set.values()].sort();
-  }, [draft, viewKind]);
-
-  // derive the shown entity instead of syncing state (falls back to first)
-  const shownEntity =
-    entity === ALL ? ALL : entities.includes(entity) ? entity : (entities[0] ?? "");
+  const entities = useMemo(
+    () => (draft ? entitiesOf(view, draft.sections, draft.placements) : []),
+    [draft, view]
+  );
+  const shown = entities.includes(entity) ? entity : (entities[0] ?? "");
 
   const cells = useMemo(() => {
-    if (!draft || !grid || !shownEntity) return new Map<string, string[]>();
-    const out = new Map<string, string[]>();
-    const secById = new Map(draft.sections.map((s) => [s.id, s]));
+    const out = new Map<string, { title: string; detail: string }[]>();
+    if (!draft) return out;
+    const byId = new Map(draft.sections.map((s) => [s.id, s]));
     draft.placements.forEach((p) => {
-      const s = secById.get(p.sectionId);
-      if (!s) return;
-      let match = false;
-      let text = "";
-      if (shownEntity === ALL) {
-        match = true;
-        text = `${s.label} · ${s.department} · ${p.room}`;
-      } else if (viewKind === "room") {
-        match = p.room === shownEntity;
-        text = `${s.label} · ${s.department}`;
-      } else if (viewKind === "department") {
-        match = s.department === shownEntity;
-        text = `${s.label} · ${p.room}`;
-      } else {
-        match = s.claims.some((c) => `Sem ${c.semester} · ${c.major}` === shownEntity);
-        const claim = s.claims.find((c) => `Sem ${c.semester} · ${c.major}` === shownEntity);
-        const opt = claim && s.claims.length > 0 ? ` (${claim.component}: ${claim.option})` : "";
-        text = `${s.label}${opt} · ${p.room}`;
-      }
-      if (!match) return;
+      const s = byId.get(p.sectionId);
+      const chip = s && chipFor(view, shown, s, p);
+      if (!chip) return;
       for (let k = 0; k < s.periodsPerSession; k++) {
         const key = `${p.day}|${p.period + k}`;
-        const list = out.get(key) ?? [];
-        list.push(text);
-        out.set(key, list);
+        out.set(key, [...(out.get(key) ?? []), chip]);
       }
     });
     return out;
-  }, [draft, grid, shownEntity, viewKind]);
+  }, [draft, view, shown]);
 
-  /* ---------- render ---------- */
+  // one line per class rather than one per missing weekly session
+  const missing = useMemo(() => {
+    const bySection = new Map<string, { n: number; reasons: Record<string, number> }>();
+    draft?.unplaced.forEach((u) => {
+      const m = bySection.get(u.sectionId) ?? { n: 0, reasons: {} };
+      m.n++;
+      Object.entries(u.reasons).forEach(([k, v]) => (m.reasons[k] = (m.reasons[k] ?? 0) + v));
+      bySection.set(u.sectionId, m);
+    });
+    return [...bySection].map(([id, m]) => {
+      const label = draft?.sections.find((s) => s.id === id)?.label ?? id;
+      const why = Object.entries(m.reasons).sort((a, b) => b[1] - a[1]).slice(0, 2).map((x) => x[0]);
+      return `${label}: ${m.n} a week${why.length ? ` — ${why.join("; ")}` : ""}`;
+    });
+  }, [draft]);
 
-  if (empty) {
+  if (empty)
     return (
-      <main className="mx-auto max-w-5xl px-6 py-12">
-        <h1 className="text-2xl font-bold tracking-tight">Generate Timetable</h1>
-        <p className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          No data yet — load your workbook (or the sample) on the Import &amp; Data page
-          first.
-        </p>
-      </main>
+      <Page title="Generate the timetable">
+        <Notice tone="warning">
+          There is no data yet. <Link href="/import" className="font-medium underline">Add your data</Link> first.
+        </Notice>
+      </Page>
     );
-  }
+  if (!plan || !work)
+    return (
+      <Page title="Generate the timetable">
+        <p className="mt-4 text-slate-500">Working out which classes are needed…</p>
+      </Page>
+    );
+
+  const weekly = plan.sections.reduce((s, x) => s + x.sessionsPerWeek, 0);
+  const stale = draft?.dataStamp !== undefined && draft.dataStamp !== work.stamp;
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-12">
-      <h1 className="text-2xl font-bold tracking-tight">Generate Timetable</h1>
-      <p className="mt-1 text-slate-600">
-        The solver plans sections from your structure, then places every session into a
-        clash-free (day, period, room) — allocated to departments.
-      </p>
-
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        {!plan ? (
-          <p className="text-slate-500">Preparing section plan…</p>
-        ) : (
-          <>
-            <p className="text-sm text-slate-700">
-              Section plan: <span className="font-semibold">{plan.sections.length} sections</span>,{" "}
-              <span className="font-semibold">
-                {plan.sections.reduce((s, x) => s + x.sessionsPerWeek, 0)} sessions/week
-              </span>{" "}
-              across semester(s) {plan.semestersPlanned.join(", ") || "—"}. Shared classes are
-              merged wherever a room allows; oversize groups are split automatically.
-            </p>
-            {plan.warnings.length > 0 && (
-              <ul className="mt-3 space-y-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-                {plan.warnings.slice(0, 8).map((w, i) => (
-                  <li key={i}>⚠ {w}</li>
-                ))}
-                {plan.warnings.length > 8 && <li>…and {plan.warnings.length - 8} more.</li>}
-              </ul>
-            )}
-            <div className="mt-4 flex items-center gap-3">
-              <button
-                onClick={generate}
-                disabled={busy}
-                className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
-              >
-                {busy ? "Solving…" : draft ? "Re-generate draft" : "Generate draft timetable"}
-              </button>
-              {message && <span className="text-sm text-slate-600">{message}</span>}
-            </div>
-          </>
+    <Page
+      title="Generate the timetable"
+      intro="Gives every class a day, period and room with no clashes. Teachers are filled in later, by department."
+    >
+      <section className={`${card} mt-5`}>
+        <div className="flex flex-wrap items-center gap-4">
+          <button onClick={() => void generate()} disabled={busy !== ""} className={btnPrimary}>
+            {busy || (draft ? "Generate again" : "Generate timetable")}
+          </button>
+          <p className="text-sm text-slate-600">
+            <b>{weekly}</b> weekly classes in <b>{plan.sections.length}</b> groups, semester
+            {plan.semestersPlanned.length === 1 ? "" : "s"} {plan.semestersPlanned.join(", ") || "—"}
+          </p>
+        </div>
+        {message && <p className="mt-3 text-sm text-slate-700">{message}</p>}
+        {stale && !busy && (
+          <Notice tone="warning">
+            Your data or settings changed after this timetable was made. Generate again to bring it up to date.
+          </Notice>
+        )}
+        {plan.warnings.length > 0 && (
+          <Notice tone="warning">
+            <p className="font-semibold">Worth knowing about the data</p>
+            <FoldedList items={plan.warnings} show={3} />
+          </Notice>
         )}
       </section>
 
       {draft && (
         <>
-          <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-wrap items-center gap-4">
-              <p className="text-sm">
-                <span className="font-semibold text-emerald-700">
-                  {draft.placements.length} sessions placed
-                </span>
-                {draft.unplaced.length > 0 ? (
-                  <span className="font-semibold text-red-700">
-                    {" "}
-                    · {draft.unplaced.length} could not be placed
-                  </span>
-                ) : (
-                  <span className="text-slate-500"> · nothing left over</span>
-                )}
-                <span className="text-slate-500">
-                  {" "}
-                  · preference score {draft.softScore} (lower is calmer) · generated{" "}
-                  {new Date(draft.generatedAt).toLocaleString()}
-                </span>
-              </p>
-            </div>
-            {draft.unplaced.length > 0 && (
-              <ul className="mt-3 space-y-1 rounded-lg bg-red-50 p-3 text-sm text-red-800">
-                {draft.unplaced.slice(0, 6).map((u, i) => {
-                  const s = draft.sections.find((x) => x.id === u.sectionId);
-                  const top = Object.entries(u.reasons).sort((a, b) => b[1] - a[1])[0];
-                  return (
-                    <li key={i}>
-                      ✕ {s?.label ?? u.sectionId}: mostly because {top?.[0] ?? "no slot fits"} (
-                      {top?.[1] ?? 0} of the slots).
-                    </li>
-                  );
-                })}
-                {draft.unplaced.length > 6 && <li>…and {draft.unplaced.length - 6} more.</li>}
-              </ul>
+          <Notice tone={draft.unplaced.length > 0 ? "error" : "ok"}>
+            <p className="font-semibold">
+              {draft.unplaced.length > 0
+                ? `${draft.placements.length} classes placed, ${draft.unplaced.length} could not be placed`
+                : `✓ All ${draft.placements.length} weekly classes placed, with no clashes`}
+            </p>
+            {missing.length > 0 && (
+              <>
+                <FoldedList items={missing} show={4} />
+                <p className="mt-2">
+                  The <Link href="/feasibility" className="font-medium underline">Check page</Link> shows what
+                  is short: rooms, teachers or periods.
+                </p>
+              </>
             )}
-          </section>
+          </Notice>
 
-          <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-lg font-semibold">View:</h2>
-              {(["cohort", "department", "room"] as ViewKind[]).map((k) => (
-                <button
-                  key={k}
-                  onClick={() => setViewKind(k)}
-                  className={`rounded-lg border px-3 py-1.5 text-sm font-medium capitalize ${
-                    viewKind === k
-                      ? "border-indigo-500 bg-indigo-600 text-white"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                  }`}
-                >
-                  {k}
-                </button>
-              ))}
-              <select
-                value={shownEntity}
-                onChange={(e) => setEntity(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              >
-                <option value={ALL}>{ALL}</option>
-                {entities.map((e) => (
-                  <option key={e}>{e}</option>
-                ))}
-              </select>
-              <OrientationToggle value={orientation} onChange={setOrientation} />
-            </div>
-
+          <section className={`${card} mt-4`}>
+            <ViewPicker
+              view={view}
+              onView={setView}
+              entity={shown}
+              entities={entities}
+              onEntity={setEntity}
+              orientation={orientation}
+              onOrientation={setOrientation}
+            />
             <div className="mt-4">
-              {grid && (
-                <TimetableGrid
-                  grid={grid}
-                  orientation={orientation}
-                  items={cells}
-                  renderItem={(t) => (
-                    <span className="mb-1 block rounded bg-indigo-50 px-1.5 py-1 text-indigo-900">
-                      {t}
-                    </span>
-                  )}
-                />
-              )}
+              <TimetableGrid
+                grid={work.grid}
+                orientation={orientation}
+                items={cells}
+                renderItem={(t) => (
+                  <span className="mb-1 block rounded bg-indigo-50 px-1.5 py-1 text-indigo-950">
+                    <span className="block font-medium">{t.title}</span>
+                    <span className="block text-indigo-900/70">{t.detail}</span>
+                  </span>
+                )}
+              />
             </div>
-            <p className="mt-2 text-xs text-slate-400">
-              Cohort view can show two classes side by side when they are alternative
-              options (different students of the same cohort). Pick “{ALL}” in the
-              dropdown to see every class of every department, cohort and room at once.
+            <p className="mt-2 text-xs text-slate-500">
+              {view === "cohort" && "Two classes in one box are alternatives: each student attends one. "}
+              Generated {new Date(draft.generatedAt).toLocaleString()} · comfort score {draft.softScore} (lower
+              means fewer gaps and steadier days).
             </p>
           </section>
         </>
       )}
-    </main>
+    </Page>
   );
 }

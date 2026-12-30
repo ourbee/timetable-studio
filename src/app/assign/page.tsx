@@ -13,6 +13,7 @@
 // weekly maximums, and each teacher's CAS minimum progress.
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Datasets,
   DATASET_KEYS,
@@ -28,6 +29,8 @@ import type {
   TimetableDraft,
 } from "@/lib/solver/types";
 import { loadData, saveData } from "@/lib/client/api";
+import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
+import { ActionBar, FoldedList, Notice, Page, btnPrimary, card } from "@/components/ui";
 import TimetableGrid, {
   Orientation,
   OrientationToggle,
@@ -85,6 +88,8 @@ export default function AssignPage() {
       }
     })();
   }, []);
+
+  useUnsavedGuard(dirty);
 
   /* ---------- derived ---------- */
 
@@ -244,7 +249,19 @@ export default function AssignPage() {
     return { issues, issueByKey, weeklyCount };
   }, [assignments, draft, sectionById, teacherByInitials, maxConsecutive]);
 
-  const deptAssigned = deptPlacements.filter((p) => assignments[keyOf(p)]?.trim()).length;
+  // progress for every department, shown in the picker
+  const progress = useMemo(() => {
+    const m = new Map<string, { done: number; all: number }>();
+    (draft?.placements ?? []).forEach((p) => {
+      const d = sectionById.get(p.sectionId)?.department;
+      if (!d) return;
+      const c = m.get(d) ?? { done: 0, all: 0 };
+      c.all++;
+      if (assignments[keyOf(p)]?.trim()) c.done++;
+      m.set(d, c);
+    });
+    return m;
+  }, [draft, sectionById, assignments]);
 
   /* ---------- actions ---------- */
 
@@ -277,54 +294,47 @@ export default function AssignPage() {
 
   /* ---------- render ---------- */
 
-  if (missing) {
+  if (missing)
     return (
-      <main className="mx-auto max-w-5xl px-6 py-12">
-        <h1 className="text-2xl font-bold tracking-tight">Assign Teachers</h1>
-        <p className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          There is no draft timetable yet — generate one on the Generate page first.
-        </p>
-      </main>
+      <Page title="Assign teachers">
+        <Notice tone="warning">
+          There is no timetable yet.{" "}
+          <Link href="/generate" className="font-medium underline">
+            Generate one
+          </Link>{" "}
+          first.
+        </Notice>
+      </Page>
     );
-  }
-
-  if (!draft || !grid || !data) {
-    return (
-      <main className="mx-auto max-w-5xl px-6 py-12">
-        <h1 className="text-2xl font-bold tracking-tight">Assign Teachers</h1>
-        <p className="mt-4 text-slate-500">Loading…</p>
-      </main>
-    );
-  }
+  if (!draft || !grid || !data) return <Page title="Assign teachers" />;
 
   const errors = issues.filter((i) => i.severity === "error");
   const warnings = issues.filter((i) => i.severity === "warning");
 
   return (
-    <main className="mx-auto max-w-6xl px-6 py-12">
-      <h1 className="text-2xl font-bold tracking-tight">Assign Teachers</h1>
-      <p className="mt-1 text-slate-600">
-        The master timetable gives each department its slots. Pick your department,
-        then type teacher initials into each class. Problems are flagged the moment
-        you type them.
-      </p>
-
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-sm">
-            <span className="font-semibold">Department:</span>
-            <select
-              value={shownDept}
-              onChange={(e) => setDept(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5"
-            >
-              {departments.map((d) => (
-                <option key={d}>{d}</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <span className="text-slate-600">Warn beyond</span>
+    <Page
+      title="Assign teachers"
+      intro="Pick a department and type initials into each class. For a shared class, separate them with a comma. Problems show as you type."
+    >
+      <ActionBar>
+        <select
+          aria-label="Department"
+          value={shownDept}
+          onChange={(e) => setDept(e.target.value)}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium"
+        >
+          {departments.map((d) => (
+            <option key={d} value={d}>
+              {d} ({progress.get(d)?.done ?? 0} of {progress.get(d)?.all ?? 0} done)
+            </option>
+          ))}
+        </select>
+        <button onClick={() => void save()} disabled={!dirty || saving} className={btnPrimary}>
+          {saving ? "Saving…" : dirty ? "Save assignments" : "Saved ✓"}
+        </button>
+        <span className="ml-auto flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            Warn after
             <input
               type="number"
               min={1}
@@ -334,25 +344,27 @@ export default function AssignPage() {
                 setMaxConsecutive(Math.max(1, Number(e.target.value) || 1));
                 setDirty(true);
               }}
-              className="w-16 rounded-lg border border-slate-300 px-2 py-1.5"
+              className="w-14 rounded-lg border border-slate-300 px-2 py-1.5"
             />
-            <span className="text-slate-600">classes in a row</span>
+            classes in a row
           </label>
           <OrientationToggle value={orientation} onChange={setOrientation} />
-          <span className="grow" />
-          <span className="text-sm text-slate-600">
-            {deptAssigned} of {deptPlacements.length} classes assigned
-          </span>
-          <button
-            onClick={() => void save()}
-            disabled={!dirty || saving}
-            className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
-          >
-            {saving ? "Saving…" : dirty ? "Save assignments" : "Saved ✓"}
-          </button>
-        </div>
-        {message && <p className="mt-2 text-sm text-slate-600">{message}</p>}
+        </span>
+        {message && <span className="w-full text-sm text-slate-700">{message}</span>}
+      </ActionBar>
 
+      {errors.length > 0 && (
+        <Notice tone="error">
+          <FoldedList items={errors.map((i) => i.text)} />
+        </Notice>
+      )}
+      {warnings.length > 0 && (
+        <Notice tone="warning">
+          <FoldedList items={warnings.map((i) => i.text)} show={3} />
+        </Notice>
+      )}
+
+      <section className={`${card} mt-4`}>
         <datalist id="dept-teacher-initials">
           {deptTeachers.map((t) => (
             <option key={t.initials} value={t.initials}>
@@ -384,6 +396,7 @@ export default function AssignPage() {
                     value={assignments[item.key] ?? ""}
                     onChange={(e) => setInitials(item.key, e.target.value)}
                     placeholder="initials"
+                    aria-label={`Teacher for ${item.section.label}, ${item.pl.day} period ${item.pl.period}`}
                     list="dept-teacher-initials"
                     className="mt-1 w-full rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono uppercase"
                   />
@@ -397,28 +410,10 @@ export default function AssignPage() {
           />
         </div>
 
-        {(errors.length > 0 || warnings.length > 0) && (
-          <div className="mt-4 space-y-2 text-sm">
-            {errors.length > 0 && (
-              <ul className="space-y-1 rounded-lg bg-red-50 p-3 text-red-800">
-                {errors.map((i, k) => (
-                  <li key={k}>✕ {i.text}</li>
-                ))}
-              </ul>
-            )}
-            {warnings.length > 0 && (
-              <ul className="space-y-1 rounded-lg bg-amber-50 p-3 text-amber-800">
-                {warnings.map((i, k) => (
-                  <li key={k}>⚠ {i.text}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
       </section>
 
       {/* per-teacher CAS summary */}
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className={`${card} mt-4`}>
         <h2 className="text-lg font-semibold">{shownDept} teachers — weekly counts</h2>
         <p className="mt-1 text-sm text-slate-600">
           Each assigned class counts once (a double period is one class). CAS minimums
@@ -426,7 +421,7 @@ export default function AssignPage() {
         </p>
         {deptTeachers.length === 0 ? (
           <p className="mt-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            No teachers entered for {shownDept} — add them on the View &amp; Edit page.
+            No teachers entered for {shownDept} — add them under Data → Edit tables.
           </p>
         ) : (
           <div className="mt-3 overflow-x-auto">
@@ -435,7 +430,7 @@ export default function AssignPage() {
                 <tr className="border-b border-slate-200 text-left text-slate-500">
                   <th className="px-2 py-1.5">Initials</th>
                   <th className="px-2 py-1.5">Name</th>
-                  <th className="px-2 py-1.5">Off-day</th>
+                  <th className="px-2 py-1.5">P-Day</th>
                   <th className="px-2 py-1.5 text-right">Assigned</th>
                   <th className="px-2 py-1.5 text-right">CAS min</th>
                   <th className="px-2 py-1.5 text-right">Max</th>
@@ -474,6 +469,6 @@ export default function AssignPage() {
           </div>
         )}
       </section>
-    </main>
+    </Page>
   );
 }

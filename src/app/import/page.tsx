@@ -5,7 +5,7 @@
 
 "use client";
 
-// Import & Data: download the workbook templates, upload a filled one,
+// Data, "Upload & backup" tab: download the workbook templates, upload a filled one,
 // see the validation report and a preview, then save — plus a one-click
 // JSON backup of everything stored.
 
@@ -25,6 +25,8 @@ import {
   saveData,
   downloadBlob,
 } from "@/lib/client/api";
+import { DataTabs } from "@/components/SiteNav";
+import { FoldedList, Notice, Page, btnPrimary, btnSecondary, card } from "@/components/ui";
 
 type StoredInfo = Record<DatasetKey, { count: number; updatedAt: string | null }>;
 
@@ -117,6 +119,7 @@ export default function ImportPage() {
     }
   }
 
+  const describe = (x: ValidationIssue) => `${x.sheet}${x.row ? ` (row ${x.row})` : ""}: ${x.message}`;
   const errors = issues.filter((i) => i.severity === "error");
   const warnings = issues.filter((i) => i.severity === "warning");
 
@@ -170,7 +173,31 @@ export default function ImportPage() {
         setMessage("That file is not a Timetable Studio backup.");
         return;
       }
-      const r = await saveAllData(data as Record<string, unknown>);
+      // take only what this app stores, and only in the shape it expects
+      const known = Object.entries(data as Record<string, unknown>).filter(([key, v]) =>
+        key.startsWith("dataset:") || key === "timetable:versions"
+          ? Array.isArray(v) &&
+            (key === "timetable:versions" || (DATASET_KEYS as readonly string[]).includes(key.slice(8)))
+          : ["time_grid", "general", "timetable:draft", "timetable:assignments"].includes(key) &&
+            v !== null &&
+            typeof v === "object"
+      );
+      if (known.length === 0) {
+        setMessage("That file is not a Timetable Studio backup. Nothing was changed.");
+        return;
+      }
+      const when = typeof parsed.exportedAt === "string" ? ` from ${new Date(parsed.exportedAt).toLocaleString()}` : "";
+      const hasWork = Object.keys(await loadAllData()).length > 0;
+      if (
+        hasWork &&
+        !window.confirm(
+          `Restore the backup${when}? It replaces the data, settings and timetable now in this browser. Download a backup first if you want to keep them.`
+        )
+      ) {
+        setMessage("Restore cancelled. Nothing was changed.");
+        return;
+      }
+      const r = await saveAllData(Object.fromEntries(known));
       if (!r.ok) {
         setMessage(`Restore stopped: ${r.error}`);
         return;
@@ -188,71 +215,67 @@ export default function ImportPage() {
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-12">
-      <h1 className="text-2xl font-bold tracking-tight">Import &amp; Data</h1>
-      <p className="mt-1 text-slate-600">
-        Fill the workbook, upload it, review the report, save. Your college&apos;s
-        structure lives here — nothing is hard-coded.
-      </p>
+    <Page title="Your data" intro="Fill in one Excel workbook and upload it, or type straight into the tables.">
+      <DataTabs />
 
-      <section className="mt-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold">1 · Get the workbook</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          One Excel file, five sheets (Combinations, Papers, Teachers, Enrolment, Rooms),
-          with a READ&nbsp;ME sheet explaining every column.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-3">
-          <button
-            onClick={() => download("blank")}
-            disabled={busy !== ""}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
-          >
-            {busy === "blank" ? "Preparing…" : "Download blank template"}
-          </button>
-          <button
-            onClick={() => download("example")}
-            disabled={busy !== ""}
-            className="rounded-lg border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-800 hover:bg-indigo-100 disabled:opacity-40"
-          >
-            {busy === "example" ? "Preparing…" : "Download filled sample"}
-          </button>
+      <section className={`${card} mt-5`}>
+        <div className="grid gap-6 md:grid-cols-2">
+          <div>
+            <h2 className="font-semibold">1 · Get the workbook</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Five sheets: Combinations, Papers, Teachers, Enrolment and Rooms. A READ&nbsp;ME sheet explains every
+              column.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button onClick={() => download("blank")} disabled={busy !== ""} className={btnSecondary}>
+                {busy === "blank" ? "Preparing…" : "Blank template"}
+              </button>
+              <button onClick={() => download("example")} disabled={busy !== ""} className={btnSecondary}>
+                {busy === "example" ? "Preparing…" : "Filled sample"}
+              </button>
+            </div>
+          </div>
+          <div>
+            <h2 className="font-semibold">2 · Upload it</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              You see a report first. Nothing is stored until you press Save.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button onClick={() => fileRef.current?.click()} disabled={busy !== ""} className={btnPrimary}>
+                {busy === "parse" ? "Reading workbook…" : "Choose workbook (.xlsx)"}
+              </button>
+              <button onClick={loadExample} disabled={busy !== ""} className={btnSecondary}>
+                {busy === "example-load" ? "Loading…" : "Try with sample data"}
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".xlsx"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = ""; // so a corrected file of the same name can be chosen again
+                  if (f) void onFile(f);
+                }}
+              />
+            </div>
+          </div>
         </div>
-      </section>
-
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold">2 · Upload your filled workbook</h2>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".xlsx"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void onFile(f);
-            }}
-            className="text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-4 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-indigo-500"
-          />
-          <span className="text-sm text-slate-400">or</span>
-          <button
-            onClick={loadExample}
-            disabled={busy !== ""}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-          >
-            {busy === "example-load" ? "Loading…" : "Try with the sample data"}
-          </button>
-        </div>
-        {busy === "parse" && <p className="mt-3 text-sm text-slate-500">Reading workbook…</p>}
         {sheetProblems.length > 0 && (
-          <ul className="mt-3 space-y-1 rounded-lg bg-red-50 p-4 text-sm text-red-800">
-            {sheetProblems.map((p, i) => (
-              <li key={i}>✕ {p}</li>
-            ))}
-          </ul>
+          <Notice tone="error">
+            <FoldedList items={sheetProblems} show={8} />
+          </Notice>
         )}
       </section>
 
+      {message && (
+        <Notice tone="info">
+          {message}
+        </Notice>
+      )}
+
       {pending && (
-        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className={`${card} mt-4`}>
           <h2 className="text-lg font-semibold">3 · Review &amp; save</h2>
           <p className="mt-1 text-sm text-slate-600">
             From <span className="font-medium">{pendingSource}</span>:
@@ -267,37 +290,18 @@ export default function ImportPage() {
           </div>
 
           {errors.length > 0 && (
-            <div className="mt-4 rounded-lg bg-red-50 p-4">
-              <p className="text-sm font-semibold text-red-800">
-                {errors.length} problem{errors.length > 1 ? "s" : ""} must be fixed before saving:
+            <Notice tone="error">
+              <p className="font-semibold">
+                {errors.length} problem{errors.length > 1 ? "s" : ""} to fix in the workbook before saving
               </p>
-              <ul className="mt-2 space-y-1 text-sm text-red-800">
-                {errors.slice(0, 20).map((e, i) => (
-                  <li key={i}>
-                    ✕ {e.sheet}
-                    {e.row ? ` (row ${e.row})` : ""}: {e.message}
-                  </li>
-                ))}
-                {errors.length > 20 && <li>…and {errors.length - 20} more.</li>}
-              </ul>
-            </div>
+              <FoldedList items={errors.map(describe)} show={10} />
+            </Notice>
           )}
-
           {warnings.length > 0 && (
-            <div className="mt-4 rounded-lg bg-amber-50 p-4">
-              <p className="text-sm font-semibold text-amber-800">
-                {warnings.length} thing{warnings.length > 1 ? "s" : ""} worth knowing (saving is still allowed):
-              </p>
-              <ul className="mt-2 space-y-1 text-sm text-amber-800">
-                {warnings.slice(0, 20).map((w, i) => (
-                  <li key={i}>
-                    ⚠ {w.sheet}
-                    {w.row ? ` (row ${w.row})` : ""}: {w.message}
-                  </li>
-                ))}
-                {warnings.length > 20 && <li>…and {warnings.length - 20} more.</li>}
-              </ul>
-            </div>
+            <Notice tone="warning">
+              <p className="font-semibold">Worth knowing (saving is still allowed)</p>
+              <FoldedList items={warnings.map(describe)} />
+            </Notice>
           )}
 
           {errors.length === 0 && warnings.length === 0 && (
@@ -311,7 +315,7 @@ export default function ImportPage() {
             disabled={errors.length > 0 || busy !== ""}
             className="mt-4 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
           >
-            {busy === "save" ? "Saving…" : "Save all"}
+            {busy === "save" ? "Saving…" : "Save this data"}
           </button>
           {errors.length > 0 && (
             <span className="ml-3 text-sm text-slate-500">
@@ -321,8 +325,8 @@ export default function ImportPage() {
         </section>
       )}
 
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold">Currently stored</h2>
+      <section className={`${card} mt-4`}>
+        <h2 className="font-semibold">Saved in this browser</h2>
         {!stored ? (
           <p className="mt-2 text-sm text-slate-500">Checking…</p>
         ) : (
@@ -341,9 +345,8 @@ export default function ImportPage() {
           </div>
         )}
         <p className="mt-4 text-sm text-slate-600">
-          Your work is saved in <strong>this browser only</strong> — private to
-          you, and never shared with other users. Download a backup to keep it
-          safe or to move it to another computer, and restore it here.
+          Your work stays in <strong>this browser only</strong>; nobody else can see it. Download a backup to keep
+          it safe or to move it to another computer.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <button
@@ -372,7 +375,6 @@ export default function ImportPage() {
         </div>
       </section>
 
-      {message && <p className="mt-4 text-sm font-medium text-slate-700">{message}</p>}
-    </main>
+    </Page>
   );
 }

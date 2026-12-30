@@ -12,7 +12,7 @@
 // reads and writes through loadData / saveData, so this file is the only place
 // that knows where the data physically lives.
 //
-// Because it is per-browser, the Import page offers Backup (download
+// Because it is per-browser, the Data page offers Backup (download
 // everything as one JSON file) and Restore (load such a file back) so data can
 // be kept safe or moved between computers.
 

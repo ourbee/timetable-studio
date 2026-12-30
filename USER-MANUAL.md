@@ -39,7 +39,7 @@ Read these once. They explain *why* the app asks for what it asks for.
 **The timetable gives slots to departments, not to individual teachers.**
 When the app builds the grid, it decides "the History department teaches here",
 not "Professor X teaches here". You choose which teacher takes each class
-afterwards, on the **Assign** page. This is deliberate — it matches how
+afterwards, on the **Teachers** page. This is deliberate — it matches how
 departments actually share teaching among their staff.
 
 **A "combination" is one set of choices a group of students follows.** For
@@ -59,26 +59,26 @@ paper's credits (as theory, practical or tutorial).
 **Your work is private to your browser.** There is no login. Everything you
 enter is stored on your own computer, in your own browser — no other college or
 visitor can see it or change it. Because of that, keep a **backup** (a one-click
-download on the Import & Data page) so you never lose your work and can move it
+download on the Data page) so you never lose your work and can move it
 to another computer.
 
 ---
 
 ## 3. The order to do things in
 
-The top menu is roughly in the order you should use it, the first time:
+The numbers in the top menu are the order to use it, the first time:
 
-1. **Home** — a quick overview and a start button.
-2. **Settings** — set your weekly grid (days, periods, breaks).
-3. **Import & Data** — upload your spreadsheet of combinations, papers,
-   teachers, enrolment and rooms.
-4. **View & Edit** — check and hand-correct that data if needed.
-5. **Feasibility** — ask the app whether a timetable is possible, and fix any
-   warnings.
-6. **Generate** — build the clash-free draft.
-7. **Editor** — nudge individual classes around if you want to.
-8. **Assign** — write in which teacher takes each class.
-9. **Export** — download the finished timetable.
+1. **Week** — set your weekly grid (days, periods, breaks).
+2. **Data** — upload your spreadsheet of combinations, papers, teachers,
+   enrolment and rooms, or type into the tables under **Edit tables**.
+3. **Check** — ask the app whether a timetable is possible, and fix any
+   problems.
+4. **Generate** — build the clash-free draft.
+5. **Edit** — nudge individual classes around if you want to.
+6. **Teachers** — write in which teacher takes each class.
+7. **Export** — download the finished timetable.
+
+Every page ends with a link to the next step.
 
 After the first time, you usually only revisit the pages you need.
 
@@ -87,7 +87,7 @@ After the first time, you usually only revisit the pages you need.
 ## 4. Home, and where your data lives
 
 The Home page is just a friendly starting point: one line on what the app does,
-a **Get started** button, and the five steps to a finished timetable. There is
+a **Start with step 1** button, and the seven steps to a finished timetable. There is
 nothing to set up and nothing to log into — click straight through to whichever
 step you need.
 
@@ -97,13 +97,12 @@ and you never need a password. The trade-off is that it is tied to this browser:
 
 - If you clear your browser data, or switch to another computer, your timetable
   won't follow automatically.
-- To guard against that, use **Download backup** on the Import & Data page every
-  so often. It saves everything as one small file you can keep safe or carry to
+- To guard against that, use **Download backup** on the Data page every so often. It saves everything as one small file you can keep safe or carry to
   another computer and load with **Restore from backup**.
 
 ---
 
-## 5. Settings — your weekly grid
+## 5. Week — your weekly grid
 
 This is where you describe the shape of your teaching week, before any classes
 exist.
@@ -111,8 +110,8 @@ exist.
 - **For each day** (Monday to Sunday) you set whether it is a working day and
   **how many periods** it has. Days can differ — for example Saturday can have
   fewer periods than the rest.
-- **Breaks:** if a particular period is a recess with no classes, mark it as a
-  break for that day. (If your college has no fixed break, leave these empty.)
+- **Breaks:** tick *College has a recess* and choose which period it falls in
+  on each day. The break takes up that whole period. (If your college has no fixed break, leave these empty.)
 - **Period length** in minutes is for your reference on printouts.
 - **Semesters running together:** tick the semesters that run in the same part
   of the year (for many colleges that is all the odd semesters, or all the even
@@ -121,12 +120,12 @@ exist.
 - **One session of a paper per day:** normally on. It stops the same paper being
   taught to the same students twice in one day. You can relax it if you must.
 
-Click **Save** when done. Nothing here can be saved while the app is locked —
-unlock on Home first.
+Click **Save settings** when done. The app warns you if you leave with unsaved
+changes.
 
 ---
 
-## 6. Import & Data — the spreadsheet
+## 6. Data — the spreadsheet
 
 This is the main way to get your college's information in. You work with **one
 spreadsheet workbook** that has five tabs (sheets). You do everything in a
@@ -135,11 +134,11 @@ the file.
 
 ### Getting the template
 
-On the Import page there are two download buttons:
+On **Data → Upload & backup** there are two download buttons:
 
 - **Blank template** — the empty workbook with the correct column headings and a
   "READ ME FIRST" tab explaining every column.
-- **Example workbook** — the same thing already filled in with a complete
+- **Filled sample** — the same thing already filled in with a complete
   imaginary "sample college", so you can see what good data looks like. Study
   it, then replace the sample rows with your own.
 
@@ -170,15 +169,21 @@ common AEC or CVAC).
 > department. The subject name is what links this paper to the Combinations
 > sheet, so it must match the wording there.
 
+> **Several papers of the same kind in one semester?** A Semester V Major often
+> has four. Give each its own row with its own **Paper title** (for example
+> *DSC-9 Modern Poetry*). The app schedules all of them and never puts two at
+> the same time for the same students.
+
 **Teachers** — one row per teacher: their **initials** (which identify them
 everywhere in the app, so keep them unique), name, department, rank, the weekly
 **minimum classes they must get** (for CAS), their **maximum**, and an optional
-weekly **off-day**.
+weekly **P-Day (off-day)**.
 
 **Enrolment** — how many students there are. A row with the Component and Option
 columns left blank is the **total strength** of a major. A row with them filled
-in is how many chose a particular option. Option rows are optional; if you leave
-them out, the app estimates an even split and clearly marks it as an estimate.
+in is how many chose a particular option. Option rows are optional; if you
+leave some out, the app shares the remaining students evenly between those
+options.
 
 **Rooms** — one row per room: its name, how many students it seats, and its type
 (Lecture, Lab, Seminar, or your own labels — these must match the "Room type"
@@ -186,7 +191,7 @@ you used on the Papers sheet).
 
 ### Uploading
 
-Click **Upload**, choose your file, and the app reads it. It then shows you, in
+Click **Choose workbook**, pick your file, and the app reads it. It then shows you, in
 plain English:
 
 - **Red problems** — things that are contradictory or unusable. These must be
@@ -194,24 +199,26 @@ plain English:
 - **Amber notices** — things worth knowing but not fatal (for example, a subject
   in Combinations that has no matching paper yet).
 
-If it all passes, click **Save all** to store it in your browser. This page also
+If it all passes, click **Save this data** to store it in your browser. This page also
 has **Download backup** (saves everything as one file) and **Restore from
 backup** (loads such a file back) — your safety net, and the way to move your
 work between computers.
 
 ---
 
-## 7. View & Edit — correcting data by hand
+## 7. Data → Edit tables — correcting data by hand
 
 Everything you uploaded appears here as five editable tables, one per sheet. Use
 this page for small fixes without re-uploading the whole spreadsheet:
 
-- Click any cell to change it.
+- Click any cell to change it. Names already in use are suggested as you type, so
+  spellings stay the same.
+- **Find** narrows a long table to the rows you want.
 - **+ Add row** adds a blank row to the current table.
 - The **✕** at the end of a row deletes it.
 - **Save all changes** re-runs the same plain-English checks as the upload and
   refuses to save if there is a red problem.
-- **Discard changes & reload** throws away unsaved edits and reloads the last
+- **Discard changes** throws away unsaved edits and reloads the last
   saved version.
 
 On the **Papers** table you'll notice the paper's printed name is worked out for
@@ -220,7 +227,7 @@ optional **Paper title** column.
 
 ---
 
-## 8. Feasibility — "is a timetable even possible?"
+## 8. Check — "is a timetable even possible?"
 
 Before building anything, this page does the arithmetic a human would do to sanity-check the plan, and reports it in words. It tells you things like:
 
@@ -229,19 +236,21 @@ Before building anything, this page does the arithmetic a human would do to sani
 - **Department workload vs. teachers:** whether each department has enough
   teaching capacity to cover its papers while meeting every teacher's CAS
   minimum — and it flags departments that are short-staffed or over-committed.
-- **Room capacity:** where a class is bigger than the largest suitable room, so
-  it will have to be split into sections.
+- **Room capacity:** whether the big classes fit in the big rooms you have. For
+  example, forty large classes a week cannot share one hall with thirty free
+  periods. It also shows where a class must be split into sections.
 - **Reserve classes:** if there is spare room in the grid, how it could be
   handed out fairly.
 
-Read the notes, fix anything serious back on Import/View & Edit, and come back.
-A green-ish verdict here means Generate is very likely to succeed.
+Anything under **Fix first** must be put right on the Data page before a full
+timetable is possible. The tables below it open when you click them. A verdict
+without red means Generate is very likely to succeed.
 
 ---
 
 ## 9. Generate — building the draft
 
-Click **Generate draft timetable** and the app places every class into the grid
+Click **Generate timetable** and the app places every class into the grid
 so that **no hard rule is broken**: no cohort, room or department is ever in two
 places at once, room types are respected, and your settings (like one session
 per paper per day) are honoured.
@@ -249,31 +258,38 @@ per paper per day) are honoured.
 - It usually finishes in about a second.
 - When it's done it reports how many classes it placed and whether any could not
   be placed (with the reason).
-- You can pick a **view** — the whole master table, or one cohort, department or
-  room — and flip between **days across** and **days down** layouts.
+- You can look at it by **students**, **department** or **room**, or see the
+  **whole college** at once, and flip between **days across** and **days down** layouts.
+
+Shared classes are merged to save teachers, but only as far as your rooms and
+staff allow: if too many classes would need the one big hall, the app opens
+smaller parallel sections instead.
 
 The result is saved as your working **draft**. You can generate again at any
-time; each run is independent.
+time. Classes you have **locked** on the Edit page stay where they are, and if you
+have changed the timetable by hand, the app asks first and keeps the old one
+under **Saved versions**. If your data has changed since the draft was made, the
+app tells you.
 
 > If you had generated a draft in an older version of the app, regenerate it
 > once now so it uses the latest rules.
 
 ---
 
-## 10. Editor — hand-tuning the draft
+## 10. Edit — hand-tuning the draft
 
-The Generate page gives you a correct timetable; the Editor lets you make it
+The Generate page gives you a correct timetable; the Edit page lets you make it
 *nicer* — moving a class to a preferred time, freeing a room, and so on —
 without ever creating a clash.
 
 How it works:
 
 1. **Click a class** to pick it up.
-2. **Click any empty cell** to move it there. If the move would break a rule,
-   the app **refuses and tells you why** in plain words (e.g. "that room is
-   already taken then"). If it's allowed, it moves.
-3. **Lock** a class (🔒) to protect it from accidental moves. Locked classes
-   won't budge until you unlock them.
+2. The boxes that can take it **turn green**. Click one to move it there. Point
+   at any other box and the app **tells you why** it is not possible.
+   **Undo** takes back the last change.
+3. **Lock** a class (🔒) to keep it in place, both here and when you generate
+   again.
 4. **Take a class off the grid** to park it in the *Unplaced* tray, then place
    it somewhere else later.
 5. **Change room** for the selected class from the list of rooms that are free
@@ -289,7 +305,7 @@ final until you click **Save timetable**.
 
 ---
 
-## 11. Assign — putting teachers to classes
+## 11. Teachers — putting teachers to classes
 
 The timetable so far allocates slots to *departments*. This page is where a
 department writes in *which teacher* takes each class.
@@ -300,7 +316,7 @@ department writes in *which teacher* takes each class.
    Teachers sheet). A drop-down suggests your department's initials as you type.
 3. The app checks your entries live and warns about:
    - initials it doesn't recognise,
-   - a teacher put on their **off-day**,
+   - a teacher put on their **P-Day (off-day)**,
    - a teacher **double-booked** at the same time,
    - a teacher given **more classes than their weekly maximum**,
    - a teacher scheduled for too many classes **in a row** (you set the limit).
@@ -322,10 +338,10 @@ print or edit further.
    - individual **cohorts** (one timetable per semester + major),
    - individual **departments**,
    - individual **rooms**.
-   Everything is ticked by default; use the *Select all / Clear all* buttons per
-   group.
+   Everything is ticked by default; use *Whole college only* or
+   *Nothing* for a quick start, then open a group to pick from it.
 2. Choose **days across** or **days down**, and whether to **include teacher
-   initials** (from the Assign page) in the cells.
+   initials** (from the Teachers page) in the cells.
 3. Click one of the three download buttons:
    - **Excel spreadsheet (.xlsx)** — fully editable, one sheet per view. Best if
      you want to tweak it further or paste it elsewhere.
@@ -340,7 +356,7 @@ nothing is ever silently dropped.
 
 ## 13. Everyday habits and troubleshooting
 
-- **Download a backup** from the Import page now and then — it's your undo of
+- **Download a backup** from the Data page now and then — it's your undo of
   last resort, and the only way to move your work to another computer or recover
   it if the browser is cleared.
 - **Use the same browser.** Your data lives in the browser you entered it on;
@@ -350,8 +366,8 @@ nothing is ever silently dropped.
 - **"No paper found for…" (amber):** a subject in Combinations has no matching
   row in Papers. Add the paper, making sure the Subject, Course Type and
   Semester all match.
-- **A class won't move in the Editor:** read the refusal message — it names the
-  exact rule in the way. Often another class or that room is already there.
+- **A class won't move on the Edit page:** point at the box — it names the exact
+  rule in the way. Often another class or that room is already there.
 - **The timetable looks empty on Export:** you haven't generated a draft yet, or
   you're viewing a cohort/room that has no classes. Generate first.
 

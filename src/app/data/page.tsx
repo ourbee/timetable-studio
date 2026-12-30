@@ -5,12 +5,13 @@
 
 "use client";
 
-// View & Edit Data: five editable tables (Combinations, Papers, Teachers,
+// Data, "Edit tables" tab: five editable tables (Combinations, Papers, Teachers,
 // Enrolment, Rooms) over the same stored documents the Import page writes.
 // Every save re-runs the full plain-language validation; errors block saving.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  DAY_NAMES,
   DATASET_KEYS,
   DatasetKey,
   Datasets,
@@ -18,50 +19,54 @@ import {
   ValidationIssue,
 } from "@/lib/model/types";
 import { loadData, saveData } from "@/lib/client/api";
+import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
+import { DataTabs } from "@/components/SiteNav";
+import { ActionBar, FoldedList, Notice, Page, btnPrimary, btnSecondary } from "@/components/ui";
 
 /* ---------- Column configuration drives the whole editor ---------- */
 
-type ColKind = "text" | "int" | "bool" | "csv";
-type Col = { key: string; label: string; kind: ColKind; width?: string };
+// "suggest" offers the values already used in that column, so spellings match
+type ColKind = "text" | "int" | "bool" | "csv" | "day";
+type Col = { key: string; label: string; kind: ColKind; width?: string; suggest?: boolean };
 
 const COLUMNS: Record<DatasetKey, Col[]> = {
   combinations: [
     { key: "semester", label: "Sem", kind: "int", width: "w-16" },
-    { key: "major", label: "Major (or ALL)", kind: "text" },
-    { key: "component", label: "Component", kind: "text", width: "w-28" },
+    { key: "major", label: "Major (or ALL)", kind: "text", suggest: true },
+    { key: "component", label: "Component", kind: "text", width: "w-28", suggest: true },
     { key: "compulsory", label: "Compulsory", kind: "bool", width: "w-20" },
-    { key: "options", label: "Options (comma-separated if a choice)", kind: "csv" },
+    { key: "options", label: "Options (separate choices with commas)", kind: "csv" },
   ],
   papers: [
     { key: "subject", label: "Subject or Paper Name", kind: "text" },
-    { key: "component", label: "Course Type", kind: "text", width: "w-24" },
-    { key: "department", label: "Department offered by", kind: "text" },
+    { key: "component", label: "Course Type", kind: "text", width: "w-24", suggest: true },
+    { key: "department", label: "Department offered by", kind: "text", suggest: true },
     { key: "semester", label: "Sem", kind: "int", width: "w-16" },
     { key: "sessionsPerWeek", label: "Sessions/wk", kind: "int", width: "w-20" },
     { key: "periodsPerSession", label: "Periods/session", kind: "int", width: "w-20" },
-    { key: "roomType", label: "Room type", kind: "text", width: "w-24" },
+    { key: "roomType", label: "Room type", kind: "text", width: "w-24", suggest: true },
     { key: "title", label: "Paper title (optional)", kind: "text" },
   ],
   teachers: [
     { key: "initials", label: "Initials", kind: "text", width: "w-20" },
     { key: "name", label: "Name", kind: "text" },
-    { key: "department", label: "Department", kind: "text" },
-    { key: "rank", label: "Rank", kind: "text" },
+    { key: "department", label: "Department", kind: "text", suggest: true },
+    { key: "rank", label: "Rank", kind: "text", suggest: true },
     { key: "casMinPerWeek", label: "Min (CAS)", kind: "int", width: "w-20" },
     { key: "maxPerWeek", label: "Max", kind: "int", width: "w-16" },
-    { key: "offDay", label: "Off-day", kind: "text", width: "w-28" },
+    { key: "offDay", label: "P-Day (off-day)", kind: "day", width: "w-32" },
   ],
   enrolment: [
     { key: "semester", label: "Sem", kind: "int", width: "w-16" },
-    { key: "major", label: "Major", kind: "text" },
-    { key: "component", label: "Component (blank = total)", kind: "text" },
-    { key: "option", label: "Option (blank = total)", kind: "text" },
+    { key: "major", label: "Major", kind: "text", suggest: true },
+    { key: "component", label: "Component (blank = total)", kind: "text", suggest: true },
+    { key: "option", label: "Option (blank = total)", kind: "text", suggest: true },
     { key: "students", label: "Students", kind: "int", width: "w-24" },
   ],
   rooms: [
     { key: "room", label: "Room", kind: "text" },
     { key: "capacity", label: "Capacity", kind: "int", width: "w-24" },
-    { key: "type", label: "Type", kind: "text", width: "w-28" },
+    { key: "type", label: "Type", kind: "text", width: "w-28", suggest: true },
   ],
 };
 
@@ -84,6 +89,31 @@ function emptyRow(cols: Col[]): Row {
   return r;
 }
 
+// The list is only split when typing stops: splitting on every keystroke would
+// swallow the comma the moment it is typed.
+function ListInput({
+  value,
+  onCommit,
+  ...rest
+}: { value: string[]; onCommit: (v: string[]) => void } & Omit<
+  React.InputHTMLAttributes<HTMLInputElement>,
+  "value"
+>) {
+  const [typing, setTyping] = useState<string | null>(null);
+  return (
+    <input
+      {...rest}
+      type="text"
+      value={typing ?? value.join(", ")}
+      onChange={(e) => {
+        setTyping(e.target.value);
+        onCommit(e.target.value.split(",").map((s) => s.trim()).filter(Boolean));
+      }}
+      onBlur={() => setTyping(null)}
+    />
+  );
+}
+
 export default function DataPage() {
   const [tables, setTables] = useState<Tables | null>(null);
   const [active, setActive] = useState<DatasetKey>("combinations");
@@ -91,6 +121,20 @@ export default function DataPage() {
   const [issues, setIssues] = useState<ValidationIssue[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [find, setFind] = useState("");
+  const newRow = useRef(false);
+  const tableEnd = useRef<HTMLTableSectionElement>(null);
+
+  useUnsavedGuard(dirty);
+
+  // after "+ Add row", bring the new row into view ready for typing
+  useEffect(() => {
+    if (!newRow.current) return;
+    newRow.current = false;
+    const input = tableEnd.current?.querySelector<HTMLInputElement>("tr:last-child input");
+    input?.scrollIntoView({ block: "center" });
+    input?.focus({ preventScroll: true });
+  }, [tables]);
 
   async function reload() {
     const t = {} as Tables;
@@ -112,19 +156,15 @@ export default function DataPage() {
   const errors = useMemo(() => issues.filter((i) => i.severity === "error"), [issues]);
   const warnings = useMemo(() => issues.filter((i) => i.severity === "warning"), [issues]);
 
-  if (!tables) {
-    return <main className="mx-auto max-w-5xl px-6 py-12 text-slate-500">Loading…</main>;
-  }
+  if (!tables) return <Page title="Your data" />;
 
-  function setCell(row: number, col: Col, raw: string | boolean) {
+  function setCell(row: number, col: Col, raw: string | boolean | string[]) {
     setTables((t) => {
       if (!t) return t;
       const rows = t[active].map((r, i) => {
         if (i !== row) return r;
         let value: unknown = raw;
         if (col.kind === "int") value = Math.trunc(Number(raw) || 0);
-        if (col.kind === "csv")
-          value = String(raw).split(",").map((s) => s.trim()).filter(Boolean);
         return { ...r, [col.key]: value };
       });
       return { ...t, [active]: rows };
@@ -134,6 +174,8 @@ export default function DataPage() {
   }
 
   function addRow() {
+    newRow.current = true;
+    setFind("");
     setTables((t) => t && { ...t, [active]: [...t[active], emptyRow(COLUMNS[active])] });
     setDirty(true);
   }
@@ -172,7 +214,7 @@ export default function DataPage() {
       const found = validateDatasets(tablesToSave as unknown as Datasets, grid);
       setIssues(found);
       if (found.some((i) => i.severity === "error")) {
-        setMessage("Fix the red problems below, then save again.");
+        setMessage("Not saved yet: fix the problems listed in red, then save again.");
         return;
       }
       for (const key of DATASET_KEYS) {
@@ -191,39 +233,106 @@ export default function DataPage() {
 
   function cellValue(row: Row, col: Col): string {
     const v = row[col.key];
-    if (col.kind === "csv") return Array.isArray(v) ? v.join(", ") : "";
     return v === undefined || v === null ? "" : String(v);
   }
 
-  return (
-    <main className="mx-auto max-w-5xl px-6 py-12">
-      <h1 className="text-2xl font-bold tracking-tight">View &amp; Edit Data</h1>
-      <p className="mt-1 text-slate-600">
-        The same data the Import page uploads — editable by hand. Saving re-checks
-        everything and explains any problem before it reaches the database.
-      </p>
+  const cols = COLUMNS[active];
+  const needle = find.trim().toLowerCase();
+  const visible = tables[active]
+    .map((row, i) => ({ row, i }))
+    .filter(
+      ({ row }) =>
+        !needle || cols.some((c) => String(row[c.key] ?? "").toLowerCase().includes(needle))
+    );
+  const describe = (x: ValidationIssue) => `${x.sheet}${x.row ? ` (row ${x.row - 1})` : ""}: ${x.message}`;
+  const cellCls =
+    "rounded-md border border-transparent bg-transparent px-2 py-1 hover:border-slate-300 focus:border-indigo-400 focus:bg-white focus:outline-none";
 
-      <div className="mt-6 flex flex-wrap gap-2">
+  return (
+    <Page title="Your data" intro="Click any cell to change it. Everything is checked when you save.">
+      <DataTabs />
+
+      <ActionBar>
+        <button onClick={saveAll} disabled={!dirty || busy} className={btnPrimary}>
+          {busy ? "Saving…" : dirty ? "Save all changes" : "Saved ✓"}
+        </button>
+        <button onClick={addRow} className={btnSecondary}>
+          + Add row
+        </button>
+        <button
+          onClick={() => {
+            if (window.confirm("Discard every change since the last save?")) void reload();
+          }}
+          disabled={!dirty || busy}
+          className={btnSecondary}
+        >
+          Discard changes
+        </button>
+        <input
+          type="search"
+          value={find}
+          onChange={(e) => setFind(e.target.value)}
+          placeholder={`Find in ${LABELS[active]}…`}
+          aria-label={`Find in ${LABELS[active]}`}
+          className="ml-auto w-52 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+        {message && <span className="w-full text-sm text-slate-700">{message}</span>}
+      </ActionBar>
+
+      {errors.length > 0 && (
+        <Notice tone="error">
+          <p className="font-semibold">
+            {errors.length} problem{errors.length > 1 ? "s" : ""} must be fixed
+          </p>
+          <FoldedList items={errors.map(describe)} show={8} />
+        </Notice>
+      )}
+      {warnings.length > 0 && (
+        <Notice tone="warning">
+          <p className="font-semibold">Worth knowing (saving is still allowed)</p>
+          <FoldedList items={warnings.map(describe)} />
+        </Notice>
+      )}
+
+      <div className="mt-5 flex flex-wrap gap-2">
         {DATASET_KEYS.map((key) => (
           <button
             key={key}
-            onClick={() => setActive(key)}
-            className={`rounded-lg border px-4 py-2 text-sm font-medium ${
+            onClick={() => {
+              setActive(key);
+              setFind("");
+            }}
+            aria-pressed={active === key}
+            className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
               active === key
-                ? "border-indigo-500 bg-indigo-600 text-white"
+                ? "border-indigo-600 bg-indigo-600 text-white"
                 : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
             }`}
           >
-            {LABELS[key]} ({tables[key].length})
+            {LABELS[key]} <span className="opacity-70">{tables[key].length}</span>
           </button>
         ))}
       </div>
 
-      <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+      {cols
+        .filter((c) => c.suggest)
+        .map((c) => (
+          <datalist key={`${active}-${c.key}`} id={`${active}-${c.key}`}>
+            {[...new Set(tables[active].map((r) => String(r[c.key] ?? "").trim()))]
+              .filter(Boolean)
+              .sort()
+              .map((v) => (
+                <option key={v} value={v} />
+              ))}
+          </datalist>
+        ))}
+
+      <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-left">
-              {COLUMNS[active].map((c) => (
+              <th className="w-10 px-2 py-2 text-right text-xs font-normal text-slate-400">#</th>
+              {cols.map((c) => (
                 <th key={c.key} className="px-3 py-2 font-semibold text-slate-700">
                   {c.label}
                 </th>
@@ -231,34 +340,55 @@ export default function DataPage() {
               <th className="w-10" />
             </tr>
           </thead>
-          <tbody>
-            {tables[active].length === 0 && (
+          <tbody ref={tableEnd}>
+            {visible.length === 0 && (
               <tr>
-                <td
-                  colSpan={COLUMNS[active].length + 1}
-                  className="px-3 py-6 text-center text-slate-400"
-                >
-                  No rows yet — add one below, or load data via Import &amp; Data.
+                <td colSpan={cols.length + 2} className="px-3 py-6 text-center text-slate-500">
+                  {needle ? `Nothing in ${LABELS[active]} matches “${find}”.` : "No rows yet. Add one, or upload a workbook."}
                 </td>
               </tr>
             )}
-            {tables[active].map((row, i) => (
-              <tr key={i} className="border-b border-slate-100 last:border-0">
-                {COLUMNS[active].map((col) => (
+            {visible.map(({ row, i }) => (
+              <tr key={`${active}-${i}`} className="border-b border-slate-100 last:border-0">
+                <td className="px-2 text-right text-xs text-slate-400">{i + 1}</td>
+                {cols.map((col) => (
                   <td key={col.key} className="px-1.5 py-1">
                     {col.kind === "bool" ? (
                       <input
                         type="checkbox"
+                        aria-label={col.label}
                         checked={Boolean(row[col.key])}
                         onChange={(e) => setCell(i, col, e.target.checked)}
                         className="ml-3 h-4 w-4 accent-indigo-600"
                       />
+                    ) : col.kind === "csv" ? (
+                      <ListInput
+                        aria-label={col.label}
+                        value={Array.isArray(row[col.key]) ? (row[col.key] as string[]) : []}
+                        onCommit={(v) => setCell(i, col, v)}
+                        className={`w-full min-w-48 ${cellCls}`}
+                      />
+                    ) : col.kind === "day" ? (
+                      <select
+                        aria-label={col.label}
+                        value={cellValue(row, col)}
+                        onChange={(e) => setCell(i, col, e.target.value)}
+                        className={`${col.width} ${cellCls}`}
+                      >
+                        {[...new Set(["", ...DAY_NAMES, cellValue(row, col)])].map((d) => (
+                          <option key={d} value={d}>
+                            {d || "None"}
+                          </option>
+                        ))}
+                      </select>
                     ) : (
                       <input
                         type={col.kind === "int" ? "number" : "text"}
+                        aria-label={col.label}
+                        list={col.suggest ? `${active}-${col.key}` : undefined}
                         value={cellValue(row, col)}
                         onChange={(e) => setCell(i, col, e.target.value)}
-                        className={`${col.width ?? "w-full min-w-32"} rounded-md border border-transparent px-2 py-1 hover:border-slate-200 focus:border-indigo-400 focus:outline-none`}
+                        className={`${col.width ?? "w-full min-w-32"} ${cellCls}`}
                       />
                     )}
                   </td>
@@ -267,7 +397,8 @@ export default function DataPage() {
                   <button
                     onClick={() => deleteRow(i)}
                     title="Delete this row"
-                    className="rounded px-2 py-1 text-slate-300 hover:bg-red-50 hover:text-red-600"
+                    aria-label={`Delete row ${i + 1}`}
+                    className="rounded px-2 py-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
                   >
                     ✕
                   </button>
@@ -277,64 +408,6 @@ export default function DataPage() {
           </tbody>
         </table>
       </div>
-
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button
-          onClick={addRow}
-          className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-        >
-          + Add row
-        </button>
-        <button
-          onClick={saveAll}
-          disabled={!dirty || busy}
-          className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
-        >
-          {busy ? "Saving…" : "Save all changes"}
-        </button>
-        <button
-          onClick={reload}
-          disabled={!dirty || busy}
-          className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-        >
-          Discard changes &amp; reload
-        </button>
-        {dirty && <span className="text-sm font-medium text-amber-600">Unsaved changes</span>}
-        {message && <span className="text-sm text-slate-600">{message}</span>}
-      </div>
-
-      {errors.length > 0 && (
-        <div className="mt-4 rounded-lg bg-red-50 p-4">
-          <p className="text-sm font-semibold text-red-800">
-            {errors.length} problem{errors.length > 1 ? "s" : ""} must be fixed:
-          </p>
-          <ul className="mt-2 space-y-1 text-sm text-red-800">
-            {errors.slice(0, 20).map((e, i) => (
-              <li key={i}>
-                ✕ {e.sheet}
-                {e.row ? ` (row ${e.row})` : ""}: {e.message}
-              </li>
-            ))}
-            {errors.length > 20 && <li>…and {errors.length - 20} more.</li>}
-          </ul>
-        </div>
-      )}
-      {warnings.length > 0 && (
-        <div className="mt-4 rounded-lg bg-amber-50 p-4">
-          <p className="text-sm font-semibold text-amber-800">
-            {warnings.length} thing{warnings.length > 1 ? "s" : ""} worth knowing:
-          </p>
-          <ul className="mt-2 space-y-1 text-sm text-amber-800">
-            {warnings.slice(0, 20).map((w, i) => (
-              <li key={i}>
-                ⚠ {w.sheet}
-                {w.row ? ` (row ${w.row})` : ""}: {w.message}
-              </li>
-            ))}
-            {warnings.length > 20 && <li>…and {warnings.length - 20} more.</li>}
-          </ul>
-        </div>
-      )}
-    </main>
+    </Page>
   );
 }

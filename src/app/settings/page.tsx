@@ -16,6 +16,8 @@ import {
   defaultTimeGrid,
 } from "@/lib/model/types";
 import { loadData, saveData } from "@/lib/client/api";
+import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
+import { ActionBar, Page, btnPrimary, card } from "@/components/ui";
 
 const ALL_SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -24,6 +26,8 @@ export default function SettingsPage() {
   const [general, setGeneral] = useState<GeneralSettings | null>(null);
   const [hasBreaks, setHasBreaks] = useState(false);
   const [message, setMessage] = useState("");
+  // what is on disk, so "unsaved" always means a real difference
+  const [saved, setSaved] = useState("");
 
   useEffect(() => {
     void (async () => {
@@ -31,13 +35,16 @@ export default function SettingsPage() {
       const gen = (await loadData<GeneralSettings>("general")) ?? defaultGeneralSettings();
       setGrid(g);
       setGeneral(gen);
-      setHasBreaks(g.days.some((d) => d.breakPeriods.length > 0));
+      const breaks = g.days.some((d) => d.breakPeriods.length > 0);
+      setHasBreaks(breaks);
+      setSaved(JSON.stringify([g, gen, breaks]));
     })();
   }, []);
 
-  if (!grid || !general) {
-    return <main className="mx-auto max-w-3xl px-6 py-12 text-slate-500">Loading…</main>;
-  }
+  const dirty = grid !== null && JSON.stringify([grid, general, hasBreaks]) !== saved;
+  useUnsavedGuard(dirty);
+
+  if (!grid || !general) return <Page title="Set your week" />;
 
   function updateDay(i: number, patch: Partial<TimeGrid["days"][number]>) {
     setGrid((g) => {
@@ -60,18 +67,24 @@ export default function SettingsPage() {
     };
     const r1 = await saveData("time_grid", cleaned);
     const r2 = await saveData("general", general);
-    if (r1.ok && r2.ok) setMessage("Settings saved ✓");
+    if (r1.ok && r2.ok) {
+      setMessage("");
+      setGrid(cleaned);
+      setSaved(JSON.stringify([cleaned, general, hasBreaks]));
+    }
     else setMessage(r1.error || r2.error || "Could not save.");
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-12">
-      <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-      <p className="mt-1 text-slate-600">
-        The weekly grid your timetable lives on, and college-wide scheduling rules.
-      </p>
+    <Page title="Set your week" intro="The weekly grid your timetable lives on, and the rules for the whole college.">
+      <ActionBar>
+        <button onClick={() => void save()} disabled={!dirty} className={btnPrimary}>
+          {dirty ? "Save settings" : "Saved ✓"}
+        </button>
+        {message && <span className="text-sm text-slate-700">{message}</span>}
+      </ActionBar>
 
-      <section className="mt-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className={`${card} mt-4`}>
         <h2 className="text-lg font-semibold">Working days &amp; periods</h2>
         <p className="mt-1 text-sm text-slate-600">
           Tick the days your college works and set how many periods each day has.
@@ -104,19 +117,22 @@ export default function SettingsPage() {
                   </label>
                   {hasBreaks && (
                     <label className="flex items-center gap-2 text-sm text-slate-600">
-                      Break after period:
-                      <input
-                        type="number"
-                        min={0}
-                        max={d.periods}
+                      Break falls in:
+                      <select
                         value={d.breakPeriods[0] ?? 0}
                         onChange={(e) => {
-                          const v = Number(e.target.value) || 0;
+                          const v = Number(e.target.value);
                           updateDay(i, { breakPeriods: v >= 1 ? [v] : [] });
                         }}
-                        className="w-16 rounded-md border border-slate-300 px-2 py-1 text-sm"
-                        title="0 = no break on this day. The break occupies its own period slot."
-                      />
+                        className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+                      >
+                        <option value={0}>no break</option>
+                        {Array.from({ length: d.periods }, (_, k) => (
+                          <option key={k} value={k + 1}>
+                            period {k + 1}
+                          </option>
+                        ))}
+                      </select>
                     </label>
                   )}
                 </>
@@ -149,9 +165,15 @@ export default function SettingsPage() {
             College has a recess / lunch break
           </label>
         </div>
+        {hasBreaks && (
+          <p className="mt-2 text-sm text-slate-600">
+            The break takes up a whole period: with 7 periods and a break in period 4, that day has 6 teaching
+            periods.
+          </p>
+        )}
       </section>
 
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className={`${card} mt-4`}>
         <h2 className="text-lg font-semibold">Semesters running together</h2>
         <p className="mt-1 text-sm text-slate-600">
           Tick every semester currently in session — they share teachers and rooms, so
@@ -185,7 +207,7 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className={`${card} mt-4`}>
         <h2 className="text-lg font-semibold">Scheduling rules</h2>
         <label className="mt-3 flex items-start gap-3 text-sm text-slate-700">
           <input
@@ -202,15 +224,6 @@ export default function SettingsPage() {
         </label>
       </section>
 
-      <div className="mt-6 flex items-center gap-4">
-        <button
-          onClick={save}
-          className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-500"
-        >
-          Save settings
-        </button>
-        {message && <span className="text-sm text-slate-600">{message}</span>}
-      </div>
-    </main>
+    </Page>
   );
 }

@@ -25,9 +25,10 @@ import {
   Datasets,
   GeneralSettings,
   TimeGrid,
-  baseComponent,
   normName,
 } from "./types";
+import { headcounts, paperFinder } from "./lookup";
+import { buildPlan, roomPressure } from "@/lib/solver/plan";
 
 /* ---------- Report shapes ---------- */
 
@@ -45,6 +46,7 @@ export type CohortLoad = {
   major: string;
   strength: number | null;
   weeklySessions: number;
+  weeklyPeriods: number; // double periods count twice
   weeklySlots: number;
   verdict: Verdict;
   problems: string[];
@@ -104,6 +106,7 @@ type PaperDemand = {
   paperName: string;
   department: string;
   sessionsPerWeek: number;
+  periodsPerSession: number;
   roomType: string;
   // one entry per (cohort, component) that needs this paper
   claims: { semester: number; major: string; component: string; attendees: number | null }[];
@@ -162,18 +165,7 @@ export function computeFeasibility(
   }
 
   /* --- Cohorts, strengths and option headcounts --- */
-  const totals = new Map<string, number>(); // "sem|major" → strength
-  data.enrolment.forEach((e) => {
-    if (!e.component && !e.option) totals.set(`${e.semester}|${normName(e.major)}`, e.students);
-  });
-  const optionCounts = new Map<string, number>(); // "sem|major|component|option"
-  data.enrolment.forEach((e) => {
-    if (e.component && e.option)
-      optionCounts.set(
-        `${e.semester}|${normName(e.major)}|${normName(e.component)}|${normName(e.option)}`,
-        e.students
-      );
-  });
+  const students = headcounts(data.enrolment);
 
   const cohortsBySem = new Map<number, string[]>();
   data.combinations.forEach((c) => {
@@ -184,53 +176,38 @@ export function computeFeasibility(
   });
 
   /* --- Build per-paper demand from the combination structure --- */
-  const paperIndex = new Map<string, Datasets["papers"][number]>();
-  data.papers.forEach((p) =>
-    paperIndex.set(`${normName(p.subject || p.department)}|${baseComponent(p.component)}|${p.semester}`, p)
-  );
+  const findPapers = paperFinder(data.papers);
 
   const demands = new Map<string, PaperDemand>();
   const missingPapers = new Set<string>();
-
-  function attendeesFor(
-    semester: number, major: string, component: string, option: string, optionCount: number
-  ): number | null {
-    const strength = totals.get(`${semester}|${normName(major)}`);
-    if (strength === undefined) return null;
-    if (optionCount <= 1) return strength;
-    const known = optionCounts.get(
-      `${semester}|${normName(major)}|${normName(component)}|${normName(option)}`
-    );
-    return known ?? Math.ceil(strength / optionCount); // even-split estimate
-  }
 
   data.combinations.forEach((c) => {
     if (!semestersChecked.includes(c.semester)) return;
     const majors =
       normName(c.major) === "all" ? cohortsBySem.get(c.semester) ?? [] : [c.major];
     c.options.forEach((subject) => {
-      const paper = paperIndex.get(`${normName(subject)}|${baseComponent(c.component)}|${c.semester}`);
-      if (!paper) {
-        missingPapers.add(`${subject} as ${c.component} (Sem ${c.semester})`);
-        return;
-      }
-      const key = normName(paper.name);
-      const d = demands.get(key) ?? {
-        paperName: paper.name,
-        department: paper.department,
-        sessionsPerWeek: paper.sessionsPerWeek,
-        roomType: paper.roomType,
-        claims: [],
-      };
-      majors.forEach((major) => {
-        d.claims.push({
-          semester: c.semester,
-          major,
-          component: c.component,
-          attendees: attendeesFor(c.semester, major, c.component, subject, c.options.length),
+      const papers = findPapers(subject, c.component, c.semester);
+      if (papers.length === 0) missingPapers.add(`${subject} as ${c.component} (Sem ${c.semester})`);
+      papers.forEach((paper) => {
+        const key = normName(paper.name);
+        const d = demands.get(key) ?? {
+          paperName: paper.name,
+          department: paper.department,
+          sessionsPerWeek: paper.sessionsPerWeek,
+          periodsPerSession: paper.periodsPerSession,
+          roomType: paper.roomType,
+          claims: [],
+        };
+        majors.forEach((major) => {
+          d.claims.push({
+            semester: c.semester,
+            major,
+            component: c.component,
+            attendees: students.attendees(c, major, subject),
+          });
         });
+        demands.set(key, d);
       });
-      demands.set(key, d);
     });
   });
 
@@ -240,7 +217,7 @@ export function computeFeasibility(
 
   /* --- Splits + per-paper session range --- */
   const splits: SplitNote[] = [];
-  const perDept = new Map<string, { min: number; max: number }>();
+  const perDept = new Map<string, { min: number; max: number; minPeriods: number }>();
   let unknownAttendees = false;
 
   demands.forEach((d) => {
@@ -248,7 +225,9 @@ export function computeFeasibility(
     if (cap === 0) {
       note(
         "error",
-        `Paper "${d.paperName}" needs a room of type "${d.roomType}", but no such room exists.`
+        d.roomType
+          ? `Paper "${d.paperName}" needs a room of type "${d.roomType}", but no such room exists.`
+          : `Paper "${d.paperName}" has nowhere to meet — the Rooms sheet is empty.`
       );
       return;
     }
@@ -276,7 +255,8 @@ export function computeFeasibility(
       });
     }
 
-    const cur = perDept.get(normName(d.department)) ?? { min: 0, max: 0 };
+    const cur = perDept.get(normName(d.department)) ?? { min: 0, max: 0, minPeriods: 0 };
+    cur.minPeriods += min * d.periodsPerSession;
     cur.min += min;
     cur.max += max;
     perDept.set(normName(d.department), cur);
@@ -296,32 +276,36 @@ export function computeFeasibility(
   semestersChecked.forEach((sem) => {
     (cohortsBySem.get(sem) ?? []).forEach((major) => {
       const problems: string[] = [];
-      let weekly = 0;
+      let sessions = 0;
+      let weekly = 0; // in periods, so a double period fills two slots
       data.combinations.forEach((c) => {
         if (c.semester !== sem) return;
         if (normName(c.major) !== normName(major) && normName(c.major) !== "all") return;
-        // A student attends one option; options can differ in weekly sessions,
-        // so take the heaviest option to be safe.
-        let per = 0;
+        // A student takes one option but ALL of its papers. Options can differ
+        // in weekly load, so take the heaviest one to be safe.
+        let heaviest = { sessions: 0, periods: 0 };
         c.options.forEach((subject) => {
-          const p = paperIndex.get(`${normName(subject)}|${baseComponent(c.component)}|${c.semester}`);
-          if (p) {
-            per = Math.max(per, p.sessionsPerWeek);
+          const load = { sessions: 0, periods: 0 };
+          findPapers(subject, c.component, c.semester).forEach((p) => {
+            load.sessions += p.sessionsPerWeek;
+            load.periods += p.sessionsPerWeek * p.periodsPerSession;
             if (general.onePaperSessionPerDay && p.sessionsPerWeek > enabledDayCount) {
               problems.push(
                 `"${p.name}" needs ${p.sessionsPerWeek} sessions/week but only ${enabledDayCount} working days exist — impossible while "one session of a paper per day" is on.`
               );
             }
-          }
+          });
+          if (load.periods > heaviest.periods) heaviest = load;
         });
-        weekly += per;
+        sessions += heaviest.sessions;
+        weekly += heaviest.periods;
       });
 
       let verdict: Verdict = "ok";
       if (weekly > weeklySlots) {
         verdict = "error";
         problems.unshift(
-          `Students must attend ${weekly} classes/week but the grid only has ${weeklySlots} slots. This cohort's bundle cannot fit — reduce sessions or extend the grid.`
+          `Students must attend ${weekly} periods/week but the grid only has ${weeklySlots} slots. This cohort's bundle cannot fit — reduce sessions or extend the grid.`
         );
       } else if (weekly > weeklySlots * 0.9) {
         verdict = "warning";
@@ -334,8 +318,9 @@ export function computeFeasibility(
       cohorts.push({
         semester: sem,
         major,
-        strength: totals.get(`${sem}|${normName(major)}`) ?? null,
-        weeklySessions: weekly,
+        strength: students.strength(sem, major),
+        weeklySessions: sessions,
+        weeklyPeriods: weekly,
         weeklySlots,
         verdict,
         problems,
@@ -355,17 +340,15 @@ export function computeFeasibility(
     const teachers = data.teachers.filter((t) => normName(t.department) === key);
     const casFloor = teachers.reduce((s, t) => s + t.casMinPerWeek, 0);
     const ceiling = teachers.reduce((s, t) => s + t.maxPerWeek, 0);
-    const demand = perDept.get(key) ?? { min: 0, max: 0 };
+    const demand = perDept.get(key) ?? { min: 0, max: 0, minPeriods: 0 };
 
     // Off-day-aware bound: on each day the department can run at most
     // (teachers not on off-day) parallel classes in each period.
-    const supplyBound = Math.min(
-      ceiling || Infinity,
-      dayList.reduce((s, d) => {
-        const available = teachers.filter((t) => normName(t.offDay) !== normName(d.day)).length;
-        return s + d.teachingPeriods * available;
-      }, 0)
-    );
+    const teachingPeriodsFree = dayList.reduce((s, d) => {
+      const available = teachers.filter((t) => normName(t.offDay) !== normName(d.day)).length;
+      return s + d.teachingPeriods * available;
+    }, 0);
+    const supplyBound = Math.min(ceiling || Infinity, teachingPeriodsFree);
 
     const messages: string[] = [];
     let verdict: Verdict = "ok";
@@ -385,10 +368,10 @@ export function computeFeasibility(
           `If every cohort gets a separate class, ${display} needs ${demand.max}/week — above its ceiling of ${ceiling}. Shared classes must be merged for this department.`
         );
       }
-      if (demand.min > supplyBound && supplyBound < ceiling) {
+      if (demand.minPeriods > teachingPeriodsFree) {
         verdict = "error";
         messages.push(
-          `Off-days shrink ${display}'s usable capacity to ${supplyBound} classes/week — below its demand of ${demand.min}.`
+          `After off-days ${display}'s teachers have ${teachingPeriodsFree} free periods a week — below the ${demand.minPeriods} its classes need.`
         );
       }
       if (casFloor > demand.max) {
@@ -463,11 +446,37 @@ export function computeFeasibility(
   reserves.forEach((r) => (r.total = r.shortfall + r.proportionalExtra + r.finalExtra));
 
   /* --- Global checks --- */
-  if (totalDemandMin > slots.roomSlots) {
+  // The planner has already sized every class for the rooms that exist, as far
+  // as each department's teachers allow. What is still too tight here will
+  // leave classes without a room, whatever the solver tries.
+  const planned = buildPlan(data, grid, general).sections.map((x) => ({
+    size: x.size ?? 0,
+    roomType: x.roomType,
+    periods: x.sessionsPerWeek * x.periodsPerSession,
+  }));
+  const pressure = roomPressure(planned, data.rooms, weeklySlots);
+  const describe = (p: (typeof pressure)[number]) => {
+    const kind = p.roomType ? `${p.roomType.toLowerCase()} classes` : "classes";
+    const which =
+      p.over === 0
+        ? `All ${kind} together`
+        : `${kind[0].toUpperCase()}${kind.slice(1)} of more than ${p.over} students`;
+    const where =
+      p.rooms.length <= 4 ? p.rooms.join(", ") : `the ${p.rooms.length} rooms that can hold them`;
+    return `${which} need ${p.needed} periods a week, but ${where} can give only ${p.available}`;
+  };
+  const short = pressure.filter((p) => p.needed > p.available);
+  short.forEach((p) =>
     note(
       "error",
-      `The college must run at least ${totalDemandMin} sessions/week (fully merged), but ${slots.roomCount} rooms × ${weeklySlots} slots gives only ${slots.roomSlots} room-slots. More rooms, more periods, or fewer sessions are needed.`
-    );
+      `${describe(p)}. About ${p.needed - p.available} would be left without a room — add a room of that size, or teachers so the classes can be split.`
+    )
+  );
+  if (short.length === 0) {
+    const tightest = pressure
+      .filter((p) => p.needed > p.available * 0.9)
+      .sort((a, b) => b.needed / b.available - a.needed / a.available)[0];
+    if (tightest) note("warning", `${describe(tightest)} — over 90% full, so there is little room to move classes around.`);
   }
 
   /* --- Overall verdict --- */

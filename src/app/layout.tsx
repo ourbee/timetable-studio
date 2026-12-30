@@ -4,8 +4,8 @@
  */
 
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
+import SiteNav, { StepLinks } from "@/components/SiteNav";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -35,51 +35,13 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-slate-50 text-slate-900">
-        <nav className="border-b border-slate-200 bg-white">
-          <div className="mx-auto flex max-w-4xl items-center gap-6 px-6 py-3 text-sm">
-            <Link href="/" className="flex items-center gap-2 font-bold tracking-tight text-slate-900">
-              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="1" y="1" width="22" height="22" rx="5" fill="#4f46e5" />
-                <path d="M1 8.5h22M8.6 8.5V23M15.8 8.5V23" stroke="#fff" strokeWidth="1.6" />
-                <rect x="10.2" y="11" width="4" height="4" rx="1" fill="#f59e0b" />
-              </svg>
-              Timetable Studio
-            </Link>
-            <Link href="/" className="text-slate-600 hover:text-indigo-600">
-              Home
-            </Link>
-            <Link href="/settings" className="text-slate-600 hover:text-indigo-600">
-              Settings
-            </Link>
-            <Link href="/import" className="text-slate-600 hover:text-indigo-600">
-              Import &amp; Data
-            </Link>
-            <Link href="/data" className="text-slate-600 hover:text-indigo-600">
-              View &amp; Edit
-            </Link>
-            <Link href="/feasibility" className="text-slate-600 hover:text-indigo-600">
-              Feasibility
-            </Link>
-            <Link href="/generate" className="text-slate-600 hover:text-indigo-600">
-              Generate
-            </Link>
-            <Link href="/editor" className="text-slate-600 hover:text-indigo-600">
-              Editor
-            </Link>
-            <Link href="/assign" className="text-slate-600 hover:text-indigo-600">
-              Assign
-            </Link>
-            <Link href="/export" className="text-slate-600 hover:text-indigo-600">
-              Export
-            </Link>
-            <Link href="/manual" className="text-slate-600 hover:text-indigo-600">
-              Manual
-            </Link>
-          </div>
-        </nav>
-        <div className="flex-1">{children}</div>
+        <SiteNav />
+        <div className="flex-1">
+          {children}
+          <StepLinks />
+        </div>
         <footer className="border-t border-slate-200 bg-white">
-          <div className="mx-auto flex max-w-4xl flex-col items-center gap-3 px-6 py-4 text-sm text-slate-500 sm:flex-row sm:justify-between sm:gap-4">
+          <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-6 py-4 text-sm text-slate-500 sm:flex-row sm:justify-between sm:gap-4">
             <span className="flex flex-col gap-0.5 text-center sm:text-left">
               <span>
                 Created by{" "}

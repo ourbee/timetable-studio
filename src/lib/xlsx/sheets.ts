@@ -41,6 +41,7 @@ export const SHEETS = {
       "Periods per session (optional): 1 normally, 2 for a double period / practical.",
       "Room type (optional): leave blank for any lecture room; use Lab/Seminar to require that room type.",
       "Paper title (optional): a custom display name for the timetable. Left blank, it becomes e.g. 'Hindi — AEC (Sem 2)'.",
+      "Several papers of the same subject, type and semester (e.g. four Semester 5 Major papers)? One row each, every one with its own Paper title.",
     ],
   },
   teachers: {

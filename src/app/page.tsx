@@ -9,45 +9,12 @@
 // and their data stays private in their own browser.
 
 import Link from "next/link";
-
-const STEPS: { to: string; label: string; title: string; blurb: string }[] = [
-  {
-    to: "/settings",
-    label: "Step 1",
-    title: "Set your week",
-    blurb: "Tell the app your working days, periods and any breaks.",
-  },
-  {
-    to: "/import",
-    label: "Step 2",
-    title: "Add your data",
-    blurb:
-      "Download the Excel template, fill in your combinations, papers, teachers, rooms and student numbers, and upload it. Or load the sample to explore.",
-  },
-  {
-    to: "/feasibility",
-    label: "Step 3",
-    title: "Check it's possible",
-    blurb: "A plain-English report on whether a clash-free timetable can fit.",
-  },
-  {
-    to: "/generate",
-    label: "Step 4",
-    title: "Generate & polish",
-    blurb:
-      "Build a clash-free draft in seconds, nudge classes by hand, assign teachers.",
-  },
-  {
-    to: "/export",
-    label: "Step 5",
-    title: "Export",
-    blurb: "Download the finished timetable as Excel, PDF or Word.",
-  },
-];
+import { STEPS } from "@/lib/client/steps";
+import { btnPrimary, btnSecondary } from "@/components/ui";
 
 export default function Home() {
   return (
-    <main className="mx-auto max-w-3xl px-6 py-14">
+    <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
         Build a clash-free college timetable
       </h1>
@@ -58,17 +25,14 @@ export default function Home() {
       </p>
 
       <div className="mt-6 flex flex-wrap gap-3">
-        <Link
-          href="/import"
-          className="rounded-lg bg-indigo-600 px-6 py-3 text-sm font-semibold text-white hover:bg-indigo-500"
-        >
-          Get started →
+        <Link href={STEPS[0].href} className={btnPrimary}>
+          Start with step 1 →
         </Link>
-        <Link
-          href="/manual"
-          className="rounded-lg border border-indigo-200 bg-indigo-50 px-6 py-3 text-sm font-semibold text-indigo-800 hover:bg-indigo-100"
-        >
-          📖 Read the User Manual
+        <Link href="/import" className={btnSecondary}>
+          Try it with sample data
+        </Link>
+        <Link href="/manual" className={btnSecondary}>
+          User manual
         </Link>
       </div>
 
@@ -76,23 +40,23 @@ export default function Home() {
         No sign-up, no password. Everything you enter is saved privately in your
         own browser — no other user can see or change it. Use{" "}
         <Link href="/import" className="font-medium text-indigo-700 hover:underline">
-          Import &amp; Data
+          Data
         </Link>{" "}
         to download a backup or move your work to another computer.
       </p>
 
-      <h2 className="mt-12 text-lg font-semibold text-slate-800">
-        How it works — five steps
+      <h2 className="mt-10 text-lg font-semibold text-slate-800">
+        The seven steps
       </h2>
-      <ol className="mt-4 space-y-3">
-        {STEPS.map((s) => (
-          <li key={s.to}>
+      <ol className="mt-3 space-y-2">
+        {STEPS.map((s, i) => (
+          <li key={s.href}>
             <Link
-              href={s.to}
-              className="flex gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-indigo-300 hover:shadow"
+              href={s.href}
+              className="flex gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm transition hover:border-indigo-300 hover:shadow"
             >
-              <span className="mt-0.5 shrink-0 text-xs font-semibold uppercase tracking-wide text-indigo-600">
-                {s.label}
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-sm font-semibold text-indigo-700">
+                {i + 1}
               </span>
               <span>
                 <span className="font-semibold text-slate-800">{s.title}</span>
@@ -103,13 +67,6 @@ export default function Home() {
         ))}
       </ol>
 
-      <p className="mt-10 text-sm text-slate-500">
-        First time here? The{" "}
-        <Link href="/manual" className="text-indigo-600 hover:underline">
-          User Manual
-        </Link>{" "}
-        explains every page in plain language — no technical knowledge needed.
-      </p>
     </main>
   );
 }

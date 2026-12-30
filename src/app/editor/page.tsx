@@ -15,15 +15,7 @@
 // the whole board can be saved as named versions and compared.
 
 import { useEffect, useMemo, useState } from "react";
-import {
-  DATASET_KEYS,
-  Datasets,
-  GeneralSettings,
-  TimeGrid,
-  defaultGeneralSettings,
-  defaultTimeGrid,
-  normName,
-} from "@/lib/model/types";
+import Link from "next/link";
 import type {
   Placement,
   Section,
@@ -31,14 +23,25 @@ import type {
   TimetableDraft,
   TimetableVersion,
 } from "@/lib/solver/types";
+import type { MoveCheck } from "@/lib/solver/engine";
 import { loadData, saveData } from "@/lib/client/api";
-import TimetableGrid, {
-  Orientation,
-  OrientationToggle,
-} from "@/components/TimetableGrid";
+import { Workspace, loadWorkspace } from "@/lib/client/workspace";
+import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
+import { BoardView, chipFor, entitiesOf } from "@/lib/client/boardView";
+import TimetableGrid, { Orientation } from "@/components/TimetableGrid";
+import ViewPicker from "@/components/ViewPicker";
+import {
+  ActionBar,
+  Fold,
+  FoldedList,
+  Notice as NoticeBox,
+  Page,
+  btnDanger,
+  btnPrimary,
+  btnSecondary,
+  card,
+} from "@/components/ui";
 
-type ViewKind = "cohort" | "department" | "room";
-const ALL = "All — entire master table";
 const MAX_VERSIONS = 12;
 
 const keyOf = (p: { sectionId: string; session: number }) =>
@@ -58,17 +61,24 @@ type CellItem = {
   section: Section;
   isStart: boolean;
   key: string;
-  text: string;
+  title: string;
+  detail: string;
+};
+
+// one step of Undo
+type Board = {
+  placements: Placement[];
+  unplaced: { sectionId: string; session: number }[];
+  locks: Set<string>;
 };
 
 export default function EditorPage() {
   /* ---------- loaded context ---------- */
-  const [data, setData] = useState<Datasets | null>(null);
-  const [grid, setGrid] = useState<TimeGrid | null>(null);
-  const [general, setGeneral] = useState<GeneralSettings | null>(null);
-  const [meta, setMeta] = useState<{ generatedAt: string; planWarnings: string[] } | null>(
-    null
-  );
+  const [work, setWork] = useState<Workspace | null>(null);
+  const [meta, setMeta] = useState<Pick<
+    TimetableDraft,
+    "generatedAt" | "planWarnings" | "dataStamp"
+  > | null>(null);
   const [missingDraft, setMissingDraft] = useState(false);
 
   /* ---------- the board being edited ---------- */
@@ -77,12 +87,13 @@ export default function EditorPage() {
   const [unplaced, setUnplaced] = useState<{ sectionId: string; session: number }[]>([]);
   const [locks, setLocks] = useState<Set<string>>(new Set());
   const [dirty, setDirty] = useState(false);
+  const [history, setHistory] = useState<Board[]>([]);
 
   /* ---------- UI state ---------- */
   const [selected, setSelected] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
-  const [viewKind, setViewKind] = useState<ViewKind>("cohort");
-  const [entity, setEntity] = useState(ALL);
+  const [view, setView] = useState<BoardView>("cohort");
+  const [entity, setEntity] = useState("");
   const [orientation, setOrientation] = useState<Orientation>("days-across");
   const [saving, setSaving] = useState(false);
 
@@ -94,30 +105,26 @@ export default function EditorPage() {
   const [compareOut, setCompareOut] = useState<string[] | null>(null);
 
   async function loadAll() {
-    const g = (await loadData<TimeGrid>("time_grid")) ?? defaultTimeGrid();
-    const gen =
-      (await loadData<GeneralSettings>("general")) ?? defaultGeneralSettings();
-    const d = {} as Datasets;
-    for (const key of DATASET_KEYS) {
-      (d as unknown as Record<string, unknown[]>)[key] =
-        (await loadData<unknown[]>(`dataset:${key}`)) ?? [];
-    }
     const draft = await loadData<TimetableDraft>("timetable:draft");
     if (!draft) {
       setMissingDraft(true);
       return;
     }
-    setData(d);
-    setGrid(g);
-    setGeneral(gen);
-    setMeta({ generatedAt: draft.generatedAt, planWarnings: draft.planWarnings });
+    setWork(await loadWorkspace());
+    setMeta({
+      generatedAt: draft.generatedAt,
+      planWarnings: draft.planWarnings,
+      dataStamp: draft.dataStamp,
+    });
     setSections(draft.sections);
     setPlacements(draft.placements);
     setUnplaced(draft.unplaced.map((u) => ({ sectionId: u.sectionId, session: u.session })));
     setLocks(new Set(draft.locks ?? []));
     setVersions((await loadData<TimetableVersion[]>("timetable:versions")) ?? []);
     setDirty(false);
+    setHistory([]);
     setSelected(null);
+    setNotice(null);
   }
 
   useEffect(() => {
@@ -126,13 +133,7 @@ export default function EditorPage() {
     void loadAll();
   }, []);
 
-  // warn before leaving with unsaved edits
-  useEffect(() => {
-    if (!dirty) return;
-    const h = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", h);
-    return () => window.removeEventListener("beforeunload", h);
-  }, [dirty]);
+  useUnsavedGuard(dirty);
 
   /* ---------- derived ---------- */
 
@@ -148,10 +149,10 @@ export default function EditorPage() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      if (!data || !grid || !general || sections.length === 0) return;
+      if (!work || sections.length === 0) return;
       const { buildEnvironment } = await import("@/lib/solver/plan");
       const { verify } = await import("@/lib/solver/engine");
-      const inp = buildEnvironment(sections, data, grid, general);
+      const inp = buildEnvironment(sections, work.data, work.grid, work.general);
       if (cancelled) return;
       setInput(inp);
       setViolations(verify(inp, placements));
@@ -159,58 +160,29 @@ export default function EditorPage() {
     return () => {
       cancelled = true;
     };
-  }, [data, grid, general, sections, placements]);
+  }, [work, sections, placements]);
 
-  const entities = useMemo(() => {
-    if (viewKind === "room") {
-      return [...new Set(placements.map((p) => p.room))].sort();
-    }
-    if (viewKind === "department") {
-      return [...new Set(sections.map((s) => s.department))].sort();
-    }
-    const set = new Map<string, string>();
-    sections.forEach((s) =>
-      s.claims.forEach((c) =>
-        set.set(`${c.semester}|${normName(c.major)}`, `Sem ${c.semester} · ${c.major}`)
-      )
-    );
-    return [...set.values()].sort();
-  }, [sections, placements, viewKind]);
-
-  const shownEntity =
-    entity === ALL ? ALL : entities.includes(entity) ? entity : (entities[0] ?? "");
+  const entities = useMemo(
+    () => entitiesOf(view, sections, placements),
+    [view, sections, placements]
+  );
+  const shown = entities.includes(entity) ? entity : (entities[0] ?? "");
 
   const cells = useMemo(() => {
     const out = new Map<string, CellItem[]>();
-    if (!grid) return out;
     placements.forEach((p) => {
       const s = sectionById.get(p.sectionId);
-      if (!s) return;
-      let match = false;
-      let text = "";
-      if (shownEntity === ALL) {
-        match = true;
-        text = `${s.label} · ${s.department} · ${p.room}`;
-      } else if (viewKind === "room") {
-        match = p.room === shownEntity;
-        text = `${s.label} · ${s.department}`;
-      } else if (viewKind === "department") {
-        match = s.department === shownEntity;
-        text = `${s.label} · ${p.room}`;
-      } else {
-        match = s.claims.some((c) => `Sem ${c.semester} · ${c.major}` === shownEntity);
-        text = `${s.label} · ${p.room}`;
-      }
-      if (!match) return;
+      const chip = s && chipFor(view, shown, s, p);
+      if (!chip) return;
       for (let k = 0; k < s.periodsPerSession; k++) {
         const cellKey = `${p.day}|${p.period + k}`;
         const list = out.get(cellKey) ?? [];
-        list.push({ pl: p, section: s, isStart: k === 0, key: keyOf(p), text });
+        list.push({ pl: p, section: s, isStart: k === 0, key: keyOf(p), ...chip });
         out.set(cellKey, list);
       }
     });
     return out;
-  }, [placements, sectionById, grid, shownEntity, viewKind]);
+  }, [placements, sectionById, view, shown]);
 
   const selectedPlacement = selected
     ? (placements.find((p) => keyOf(p) === selected) ?? null)
@@ -219,30 +191,56 @@ export default function EditorPage() {
     ? (sectionById.get(parseKey(selected).sectionId) ?? null)
     : null;
 
+  // for the class in hand: which rooms it could use here, and which slots of
+  // the week would take it (with the reason wherever one would not)
   const [roomOptions, setRoomOptions] = useState<string[]>([]);
+  const [targets, setTargets] = useState<Map<string, MoveCheck>>(new Map());
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      if (!input || !selectedPlacement) {
-        setRoomOptions([]);
-        return;
-      }
-      const { roomChoicesAt } = await import("@/lib/solver/engine");
-      const rooms = roomChoicesAt(input, placements, selectedPlacement);
-      if (!cancelled) setRoomOptions(rooms);
+      const { moveTargets, roomChoicesAt } = await import("@/lib/solver/engine");
+      if (cancelled) return;
+      const here = selected ? placements.find((p) => keyOf(p) === selected) : undefined;
+      setRoomOptions(input && here ? roomChoicesAt(input, placements, here) : []);
+      setTargets(
+        input && selected && !locks.has(selected)
+          ? moveTargets(input, placements, parseKey(selected))
+          : new Map()
+      );
     })();
     return () => {
       cancelled = true;
     };
-  }, [input, selectedPlacement, placements]);
+  }, [input, selected, placements, locks]);
 
   /* ---------- actions ---------- */
 
+  function remember() {
+    setHistory((h) => [...h.slice(-49), { placements, unplaced, locks }]);
+    setDirty(true);
+  }
+
+  function undo() {
+    const last = history[history.length - 1];
+    if (!last) return;
+    setPlacements(last.placements);
+    setUnplaced(last.unplaced);
+    setLocks(last.locks);
+    setHistory((h) => h.slice(0, -1));
+    setSelected(null);
+    setNotice({ kind: "info", text: "Last change undone." });
+  }
+
   function selectChip(item: CellItem) {
+    if (selected === item.key) {
+      setSelected(null);
+      setNotice(null);
+      return;
+    }
     if (locks.has(item.key)) {
       setNotice({
         kind: "info",
-        text: `“${item.section.label}” is locked — unlock it below the grid if you really want to move it.`,
+        text: `“${item.section.label}” is locked. Unlock it above to move it.`,
       });
       setSelected(item.key);
       return;
@@ -250,7 +248,7 @@ export default function EditorPage() {
     setSelected(item.key);
     setNotice({
       kind: "info",
-      text: `Picked up “${item.section.label}”. Now click any cell to move it there, or use the panel below.`,
+      text: "Click a green box to move it there. Point at any other box to see what is in the way.",
     });
   }
 
@@ -258,7 +256,7 @@ export default function EditorPage() {
     if (!selected || !input) {
       setNotice({
         kind: "info",
-        text: "First click a class chip (or an unplaced class) to pick it up, then click a destination cell.",
+        text: "First click a class to pick it up, then click where it should go.",
       });
       return;
     }
@@ -285,9 +283,9 @@ export default function EditorPage() {
       return;
     }
     const moved: Placement = { sectionId, session, day, period, room: check.room };
+    remember();
     setPlacements((pls) => [...pls.filter((p) => keyOf(p) !== selected), moved]);
     setUnplaced((u) => u.filter((x) => keyOf(x) !== selected));
-    setDirty(true);
     setSelected(null);
     setNotice({
       kind: "ok",
@@ -296,36 +294,36 @@ export default function EditorPage() {
   }
 
   function toggleLock(key: string) {
+    remember();
     setLocks((old) => {
       const next = new Set(old);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
-    setDirty(true);
   }
 
   function unplaceSelected() {
     if (!selectedPlacement || !selectedSection) return;
+    remember();
     setPlacements((pls) => pls.filter((p) => p !== selectedPlacement));
     setUnplaced((u) => [
       ...u,
       { sectionId: selectedPlacement.sectionId, session: selectedPlacement.session },
     ]);
-    setDirty(true);
     setSelected(null);
     setNotice({
       kind: "info",
-      text: `“${selectedSection.label}” parked under Unplaced classes. Click it there, then a cell, to bring it back.`,
+      text: `“${selectedSection.label}” is now under Unplaced classes. Click it there, then a box, to bring it back.`,
     });
   }
 
   function changeRoom(room: string) {
     if (!selectedPlacement) return;
+    remember();
     setPlacements((pls) =>
       pls.map((p) => (p === selectedPlacement ? { ...p, room } : p))
     );
-    setDirty(true);
     setNotice({
       kind: "ok",
       text: `Room changed to ${room} for “${selectedSection?.label}”.`,
@@ -346,6 +344,7 @@ export default function EditorPage() {
         softScore: softScore(input, placements),
         planWarnings: meta.planWarnings,
         locks: [...locks],
+        dataStamp: meta.dataStamp,
       };
       const r = await saveData("timetable:draft", draft);
       if (r.ok) {
@@ -394,6 +393,7 @@ export default function EditorPage() {
   }
 
   function loadVersion(v: TimetableVersion) {
+    if (dirty && !window.confirm(`Loading “${v.name}” replaces your unsaved changes. Continue?`)) return;
     setSections(v.sections);
     setPlacements(v.placements);
     setLocks(new Set(v.locks));
@@ -405,6 +405,7 @@ export default function EditorPage() {
       }
     });
     setUnplaced(miss);
+    setHistory([]); // the steps before this belong to a different set of classes
     setDirty(true);
     setSelected(null);
     setCompareOut(null);
@@ -458,122 +459,203 @@ export default function EditorPage() {
 
   /* ---------- render ---------- */
 
-  if (missingDraft) {
+  if (missingDraft)
     return (
-      <main className="mx-auto max-w-5xl px-6 py-12">
-        <h1 className="text-2xl font-bold tracking-tight">Timetable Editor</h1>
-        <p className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          There is no draft timetable yet — go to the Generate page and press
-          “Generate draft timetable” first.
-        </p>
-      </main>
+      <Page title="Adjust by hand">
+        <NoticeBox tone="warning">
+          There is no timetable yet.{" "}
+          <Link href="/generate" className="font-medium underline">
+            Generate one
+          </Link>{" "}
+          first.
+        </NoticeBox>
+      </Page>
     );
-  }
-
-  if (!grid || !meta) {
+  if (!work || !meta)
     return (
-      <main className="mx-auto max-w-5xl px-6 py-12">
-        <h1 className="text-2xl font-bold tracking-tight">Timetable Editor</h1>
-        <p className="mt-4 text-slate-500">Loading the draft…</p>
-      </main>
+      <Page title="Adjust by hand">
+        <p className="mt-4 text-slate-500">Loading the timetable…</p>
+      </Page>
     );
-  }
 
-  const noticeColors =
-    notice?.kind === "ok"
-      ? "bg-emerald-50 text-emerald-800"
-      : notice?.kind === "err"
-        ? "bg-red-50 text-red-800"
-        : "bg-sky-50 text-sky-800";
+  const stale = meta.dataStamp !== undefined && meta.dataStamp !== work.stamp;
 
   return (
-    <main className="mx-auto max-w-6xl px-6 py-12">
-      <h1 className="text-2xl font-bold tracking-tight">Timetable Editor</h1>
-      <p className="mt-1 text-slate-600">
-        Click a class to pick it up, then click any cell to move it. Every move is
-        checked against the hard rules; anything impossible is refused with the reason.
-      </p>
+    <Page
+      title="Adjust by hand"
+      intro="Click a class to pick it up. The boxes that can take it turn green; click one to move it."
+    >
+      <ActionBar>
+        <button onClick={() => void saveDraft()} disabled={!dirty || saving} className={btnPrimary}>
+          {saving ? "Saving…" : dirty ? "Save timetable" : "Saved ✓"}
+        </button>
+        <button onClick={undo} disabled={history.length === 0} className={btnSecondary}>
+          Undo
+        </button>
+        <button
+          onClick={() => {
+            if (window.confirm("Discard every change since the last save?")) void loadAll();
+          }}
+          disabled={!dirty}
+          className={btnSecondary}
+        >
+          Discard changes
+        </button>
+        <span className="ml-auto flex flex-wrap gap-x-4 text-sm font-medium">
+          <span className={violations.length > 0 ? "text-red-700" : "text-emerald-700"}>
+            {violations.length > 0
+              ? `✕ ${violations.length} clash${violations.length > 1 ? "es" : ""}`
+              : "✓ No clashes"}
+          </span>
+          {unplaced.length > 0 && <span className="text-amber-700">{unplaced.length} not placed yet</span>}
+        </span>
 
-      {/* live verification */}
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        {violations.length === 0 ? (
-          <p className="text-sm font-medium text-emerald-700">
-            ✓ No clashes — every hard rule holds across the whole timetable.
-          </p>
-        ) : (
-          <div className="text-sm text-red-800">
-            <p className="font-semibold">
-              ⚠ {violations.length} clash{violations.length > 1 ? "es" : ""} on the board
-              (usually means the data changed after this draft was generated):
-            </p>
-            <ul className="mt-1 list-disc pl-5">
-              {violations.slice(0, 8).map((v, i) => (
-                <li key={i}>{v}</li>
-              ))}
-              {violations.length > 8 && <li>…and {violations.length - 8} more.</li>}
-            </ul>
+        {/* the class in hand */}
+        {selected && selectedSection && (
+          <div className="w-full rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="mr-2 font-semibold text-slate-900">
+                {selectedSection.label}
+                <span className="font-normal text-slate-600">
+                  {selectedPlacement
+                    ? ` · ${selectedPlacement.day} P${selectedPlacement.period}`
+                    : " · not placed yet"}
+                  {selectedSection.periodsPerSession > 1 && ` · ${selectedSection.periodsPerSession} periods long`}
+                </span>
+              </span>
+              {selectedPlacement && roomOptions.length > 0 && (
+                <label className="flex items-center gap-2">
+                  Room
+                  <select
+                    value={selectedPlacement.room}
+                    onChange={(e) => changeRoom(e.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1.5"
+                  >
+                    {[...new Set([selectedPlacement.room, ...roomOptions])].map((r) => (
+                      <option key={r}>{r}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {selectedPlacement && (
+                <>
+                  <button onClick={() => toggleLock(selected)} className={btnSecondary}>
+                    {locks.has(selected) ? "🔓 Unlock" : "🔒 Lock in place"}
+                  </button>
+                  <button onClick={unplaceSelected} disabled={locks.has(selected)} className={btnSecondary}>
+                    Take off the grid
+                  </button>
+                </>
+              )}
+              <button
+                onClick={() => {
+                  setSelected(null);
+                  setNotice(null);
+                }}
+                className={btnSecondary}
+              >
+                Put down
+              </button>
+            </div>
+            <details className="mt-2 text-slate-600">
+              <summary className="cursor-pointer">
+                {selectedSection.department} · {selectedSection.size ?? "?"} students from{" "}
+                {selectedSection.claims.length} group{selectedSection.claims.length > 1 ? "s" : ""}
+              </summary>
+              {selectedSection.claims
+                .map(
+                  (c) =>
+                    `Sem ${c.semester} ${c.major} (${c.component}: ${c.option}${c.part ? `, part ${c.part}` : ""})`
+                )
+                .join("; ")}
+            </details>
           </div>
         )}
-      </section>
-
-      {/* view controls */}
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-lg font-semibold">View:</h2>
-          {(["cohort", "department", "room"] as ViewKind[]).map((k) => (
-            <button
-              key={k}
-              onClick={() => setViewKind(k)}
-              className={`rounded-lg border px-3 py-1.5 text-sm font-medium capitalize ${
-                viewKind === k && shownEntity !== ALL
-                  ? "border-indigo-500 bg-indigo-600 text-white"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              {k}
-            </button>
-          ))}
-          <select
-            value={shownEntity}
-            onChange={(e) => setEntity(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-          >
-            <option value={ALL}>{ALL}</option>
-            {entities.map((e) => (
-              <option key={e}>{e}</option>
-            ))}
-          </select>
-          <OrientationToggle value={orientation} onChange={setOrientation} />
-          <span className="grow" />
-          <button
-            onClick={saveDraft}
-            disabled={!dirty || saving}
-            className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
-          >
-            {saving ? "Saving…" : dirty ? "Save timetable" : "Saved ✓"}
-          </button>
-          <button
-            onClick={() => void loadAll()}
-            disabled={!dirty}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40"
-          >
-            Discard changes
-          </button>
-        </div>
-
         {notice && (
-          <p className={`mt-3 rounded-lg px-4 py-2.5 text-sm ${noticeColors}`}>
+          <p
+            role="status"
+            className={`w-full text-sm ${
+              notice.kind === "ok" ? "text-emerald-700" : notice.kind === "err" ? "text-red-700" : "text-sky-800"
+            }`}
+          >
             {notice.text}
           </p>
         )}
+      </ActionBar>
 
+      {violations.length > 0 && (
+        <NoticeBox tone="error">
+          <p className="font-semibold">
+            Clashes on the board. This usually means the data changed after the timetable was made.
+          </p>
+          <FoldedList items={violations} />
+        </NoticeBox>
+      )}
+      {stale && (
+        <NoticeBox tone="warning">
+          Your data or settings changed after this timetable was made, so new papers or groups are not on it.{" "}
+          <Link href="/generate" className="font-medium underline">
+            Generate again
+          </Link>{" "}
+          to include them. Lock the classes you want to keep in place.
+        </NoticeBox>
+      )}
+
+      {unplaced.length > 0 && (
+        <NoticeBox tone="warning">
+          <p className="font-semibold">Unplaced classes ({unplaced.length}). Click one, then click a green box.</p>
+          <div className="mt-2 flex max-h-40 flex-wrap gap-2 overflow-y-auto">
+            {unplaced.map((u) => {
+              const s = sectionById.get(u.sectionId);
+              const k = keyOf(u);
+              return (
+                <button
+                  key={k}
+                  onClick={() => {
+                    setSelected(k);
+                    setNotice({ kind: "info", text: "Click a green box to place it." });
+                  }}
+                  className={`rounded px-2 py-1 text-xs font-medium ${
+                    selected === k
+                      ? "bg-indigo-600 text-white ring-2 ring-indigo-300"
+                      : "bg-white text-amber-900 ring-1 ring-amber-300 hover:bg-amber-100"
+                  }`}
+                >
+                  {s?.label ?? u.sectionId}
+                  {s && s.sessionsPerWeek > 1 ? ` (class ${u.session + 1})` : ""}
+                </button>
+              );
+            })}
+          </div>
+        </NoticeBox>
+      )}
+
+      <section className={`${card} mt-4`}>
+        <ViewPicker
+          view={view}
+          onView={setView}
+          entity={shown}
+          entities={entities}
+          onEntity={setEntity}
+          orientation={orientation}
+          onOrientation={setOrientation}
+        />
         <div className="mt-4">
           <TimetableGrid
-            grid={grid}
+            grid={work.grid}
             orientation={orientation}
             items={cells}
             onCellClick={(d, p) => void cellClick(d, p)}
-            cellClass={() => (selected ? "bg-indigo-50/40" : "")}
+            cellClass={(d, p) => {
+              const t = targets.get(`${d}|${p}`);
+              const here = selectedPlacement?.day === d && selectedPlacement.period === p;
+              return !t || here ? "" : t.ok ? "bg-emerald-100 hover:bg-emerald-200" : "bg-slate-50 opacity-60";
+            }}
+            cellTitle={(d, p) => {
+              const t = targets.get(`${d}|${p}`);
+              const here = selectedPlacement?.day === d && selectedPlacement.period === p;
+              return !t || here ? undefined : t.ok ? `Move here (room ${t.room})` : `Not possible: ${t.reason}`;
+            }}
             renderItem={(item) =>
               item.isStart ? (
                 <button
@@ -581,149 +663,42 @@ export default function EditorPage() {
                     e.stopPropagation();
                     selectChip(item);
                   }}
+                  aria-pressed={selected === item.key}
                   className={`mb-1 block w-full rounded px-1.5 py-1 text-left ${
                     selected === item.key
                       ? "bg-indigo-600 text-white ring-2 ring-indigo-300"
                       : locks.has(item.key)
-                        ? "bg-slate-200 text-slate-600"
-                        : "bg-indigo-50 text-indigo-900 hover:bg-indigo-100"
+                        ? "bg-slate-200 text-slate-700"
+                        : "bg-indigo-50 text-indigo-950 hover:bg-indigo-100"
                   }`}
                 >
-                  {locks.has(item.key) && "🔒 "}
-                  {item.text}
+                  <span className="block font-medium">
+                    {locks.has(item.key) && "🔒 "}
+                    {item.title}
+                  </span>
+                  <span className="block opacity-70">{item.detail}</span>
                 </button>
               ) : (
-                <span className="mb-1 block rounded bg-indigo-50/60 px-1.5 py-1 italic text-indigo-400">
-                  ↳ {item.section.label} (contd.)
+                <span className="mb-1 block rounded bg-indigo-50/60 px-1.5 py-1 italic text-indigo-500">
+                  ↳ {item.title} (contd.)
                 </span>
               )
             }
           />
         </div>
-
-        {/* selected class panel */}
-        {selected && selectedSection && (
-          <div className="mt-4 rounded-lg border border-indigo-200 bg-indigo-50/50 p-4 text-sm">
-            <p className="font-semibold text-slate-800">
-              {selectedSection.label}{" "}
-              <span className="font-normal text-slate-500">
-                · {selectedSection.department} · Sem {selectedSection.semester} ·{" "}
-                {selectedSection.periodsPerSession > 1
-                  ? `${selectedSection.periodsPerSession} periods long`
-                  : "1 period"}
-                {selectedPlacement
-                  ? ` · now at ${selectedPlacement.day} P${selectedPlacement.period} in ${selectedPlacement.room}`
-                  : " · currently unplaced"}
-              </span>
-            </p>
-            <p className="mt-1 text-slate-600">
-              Students:{" "}
-              {selectedSection.claims
-                .map(
-                  (c) =>
-                    `Sem ${c.semester} ${c.major} (${c.component}: ${c.option}${c.part ? `, part ${c.part}` : ""})`
-                )
-                .join("; ")}
-            </p>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              {selectedPlacement && roomOptions.length > 0 && (
-                <label className="flex items-center gap-2">
-                  <span className="text-slate-600">Room:</span>
-                  <select
-                    value={selectedPlacement.room}
-                    onChange={(e) => changeRoom(e.target.value)}
-                    className="rounded-lg border border-slate-300 bg-white px-2 py-1.5"
-                  >
-                    {roomOptions.map((r) => (
-                      <option key={r}>{r}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <button
-                onClick={() => toggleLock(selected)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100"
-              >
-                {locks.has(selected) ? "🔓 Unlock" : "🔒 Lock in place"}
-              </button>
-              {selectedPlacement && (
-                <button
-                  onClick={unplaceSelected}
-                  disabled={locks.has(selected)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-                >
-                  Take off the grid
-                </button>
-              )}
-              <button
-                onClick={() => {
-                  setSelected(null);
-                  setNotice(null);
-                }}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* unplaced tray */}
-        {unplaced.length > 0 && (
-          <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
-            <p className="text-sm font-semibold text-amber-900">
-              Unplaced classes ({unplaced.length}) — click one, then click a cell to
-              place it:
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {unplaced.map((u) => {
-                const s = sectionById.get(u.sectionId);
-                const k = keyOf(u);
-                return (
-                  <button
-                    key={k}
-                    onClick={() => {
-                      setSelected(k);
-                      setNotice({
-                        kind: "info",
-                        text: `Picked up “${s?.label}”. Click a cell in the grid to place it.`,
-                      });
-                    }}
-                    className={`rounded px-2 py-1 text-xs font-medium ${
-                      selected === k
-                        ? "bg-indigo-600 text-white ring-2 ring-indigo-300"
-                        : "bg-white text-amber-900 ring-1 ring-amber-300 hover:bg-amber-100"
-                    }`}
-                  >
-                    {s?.label ?? u.sectionId}
-                    {s && s.sessionsPerWeek > 1 ? ` (class ${u.session + 1})` : ""}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </section>
 
-      {/* versions */}
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold">Saved versions</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Keep snapshots of the timetable (for example “Before the Chemistry swap”), go
-          back to any of them, or compare two to see exactly what changed.
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+      <Fold title="Saved versions" summary={versions.length ? `${versions.length} saved` : "keep, reload or compare snapshots"}>
+        <div className="flex flex-wrap items-center gap-2">
           <input
+            aria-label="Version name"
             value={versionName}
             onChange={(e) => setVersionName(e.target.value)}
-            placeholder="Name this version (optional)"
-            className="w-64 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            placeholder="Name, e.g. Before the Geography swap"
+            className="w-72 rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
-          <button
-            onClick={() => void saveVersion()}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
-          >
-            Save current as version
+          <button onClick={() => void saveVersion()} className={btnPrimary}>
+            Save this version
           </button>
         </div>
 
@@ -733,19 +708,19 @@ export default function EditorPage() {
               {versions.map((v) => (
                 <li key={v.id} className="flex flex-wrap items-center gap-3 py-2">
                   <span className="font-medium text-slate-800">{v.name}</span>
-                  <span className="text-slate-400">
+                  <span className="text-slate-500">
                     {new Date(v.savedAt).toLocaleString()} · {v.placements.length} classes
                   </span>
                   <span className="grow" />
-                  <button
-                    onClick={() => loadVersion(v)}
-                    className="rounded-lg border border-slate-300 px-3 py-1 font-medium text-slate-700 hover:bg-slate-100"
-                  >
+                  <button onClick={() => loadVersion(v)} className={btnSecondary}>
                     Load onto board
                   </button>
                   <button
-                    onClick={() => void persistVersions(versions.filter((x) => x.id !== v.id))}
-                    className="rounded-lg border border-red-200 px-3 py-1 font-medium text-red-700 hover:bg-red-50"
+                    onClick={() => {
+                      if (window.confirm(`Delete the version “${v.name}”? This cannot be undone.`))
+                        void persistVersions(versions.filter((x) => x.id !== v.id));
+                    }}
+                    className={btnDanger}
                   >
                     Delete
                   </button>
@@ -756,6 +731,7 @@ export default function EditorPage() {
             <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 text-sm">
               <span className="font-medium text-slate-700">Compare</span>
               <select
+                aria-label="First version"
                 value={compareA}
                 onChange={(e) => setCompareA(e.target.value)}
                 className="rounded-lg border border-slate-300 px-2 py-1.5"
@@ -769,6 +745,7 @@ export default function EditorPage() {
               </select>
               <span className="text-slate-500">with</span>
               <select
+                aria-label="Second version"
                 value={compareB}
                 onChange={(e) => setCompareB(e.target.value)}
                 className="rounded-lg border border-slate-300 px-2 py-1.5"
@@ -781,35 +758,27 @@ export default function EditorPage() {
                   </option>
                 ))}
               </select>
-              <button
-                onClick={runCompare}
-                disabled={!compareB || compareA === compareB}
-                className="rounded-lg bg-slate-700 px-3 py-1.5 font-medium text-white hover:bg-slate-600 disabled:opacity-40"
-              >
+              <button onClick={runCompare} disabled={!compareB || compareA === compareB} className={btnSecondary}>
                 Compare
               </button>
             </div>
             {compareOut !== null && (
-              <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm">
+              <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
                 {compareOut.length === 0 ? (
-                  <p className="text-slate-600">No differences — the two are identical.</p>
+                  <p>No differences: the two are identical.</p>
                 ) : (
                   <>
-                    <p className="font-medium text-slate-700">
+                    <p className="font-medium">
                       {compareOut.length} difference{compareOut.length > 1 ? "s" : ""}:
                     </p>
-                    <ul className="mt-1 list-disc pl-5 text-slate-700">
-                      {compareOut.map((d, i) => (
-                        <li key={i}>{d}</li>
-                      ))}
-                    </ul>
+                    <FoldedList items={compareOut} show={15} />
                   </>
                 )}
               </div>
             )}
           </>
         )}
-      </section>
-    </main>
+      </Fold>
+    </Page>
   );
 }

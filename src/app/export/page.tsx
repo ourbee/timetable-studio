@@ -11,9 +11,12 @@
 // on the Assign page are included wherever departments have filled them in.
 
 import { useEffect, useMemo, useState } from "react";
-import { TimeGrid, defaultTimeGrid } from "@/lib/model/types";
+import Link from "next/link";
+import { TimeGrid } from "@/lib/model/types";
 import type { AssignmentsDoc, TimetableDraft } from "@/lib/solver/types";
-import { loadData } from "@/lib/client/api";
+import { downloadBlob as download, loadData } from "@/lib/client/api";
+import { loadWorkspace } from "@/lib/client/workspace";
+import { ActionBar, Notice, Page, btnPrimary, btnSecondary, card } from "@/components/ui";
 import { OrientationToggle, Orientation } from "@/components/TimetableGrid";
 import {
   ExportView,
@@ -30,20 +33,12 @@ const GROUPS: { kind: ViewKind; label: string; hint: string }[] = [
   { kind: "room", label: "Rooms", hint: "each room's weekly occupancy" },
 ];
 
-function download(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 export default function ExportPage() {
   const [draft, setDraft] = useState<TimetableDraft | null>(null);
   const [assignments, setAssignments] = useState<AssignmentsDoc | null>(null);
   const [grid, setGrid] = useState<TimeGrid | null>(null);
   const [missingDraft, setMissingDraft] = useState(false);
+  const [stale, setStale] = useState(false);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [orientation, setOrientation] = useState<Orientation>("days-across");
@@ -62,7 +57,9 @@ export default function ExportPage() {
       }
       setDraft(d);
       setAssignments(await loadData<AssignmentsDoc>("timetable:assignments"));
-      setGrid((await loadData<TimeGrid>("time_grid")) ?? defaultTimeGrid());
+      const work = await loadWorkspace();
+      setGrid(work.grid);
+      setStale(d.dataStamp !== undefined && d.dataStamp !== work.stamp);
       setSelected(new Set(listViews(d).map((v) => v.id))); // everything, by default
     })();
   }, []);
@@ -136,60 +133,126 @@ export default function ExportPage() {
       setMessage(
         `Downloaded ${chosen.length} view${chosen.length > 1 ? "s" : ""} as ${format.toUpperCase()} ✓`
       );
+    } catch {
+      setMessage("The file could not be made. Try fewer timetables at once, or another format.");
     } finally {
       setBusy("");
     }
   }
 
-  if (missingDraft) {
+  if (missingDraft)
     return (
-      <main className="mx-auto max-w-5xl px-6 py-12">
-        <h1 className="text-2xl font-bold tracking-tight">Export</h1>
-        <p className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          There is no saved timetable yet — go to the Generate page and press
-          “Generate draft timetable” first.
-        </p>
-      </main>
+      <Page title="Export">
+        <Notice tone="warning">
+          There is no timetable yet.{" "}
+          <Link href="/generate" className="font-medium underline">
+            Generate one
+          </Link>{" "}
+          first.
+        </Notice>
+      </Page>
     );
-  }
-
-  if (!draft || !grid) {
-    return (
-      <main className="mx-auto max-w-5xl px-6 py-12">
-        <h1 className="text-2xl font-bold tracking-tight">Export</h1>
-        <p className="mt-4 text-slate-500">Loading the timetable…</p>
-      </main>
-    );
-  }
+  if (!draft || !grid) return <Page title="Export" />;
 
   const master = byKind.get("master")?.[0];
-  const editedAt = draft.editedAt ?? draft.generatedAt;
+  const quick: { label: string; ids: string[] }[] = [
+    { label: "Everything", ids: views.map((v) => v.id) },
+    { label: "Whole college only", ids: master ? [master.id] : [] },
+    { label: "Nothing", ids: [] },
+  ];
+  const isQuick = (ids: string[]) => ids.length === selected.size && ids.every((id) => selected.has(id));
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-12">
-      <h1 className="text-2xl font-bold tracking-tight">Export</h1>
-      <p className="mt-1 text-slate-600">
-        Download the saved timetable as an editable spreadsheet, a PDF, or a Word
-        document. Tick the views you want — each becomes its own sheet or page.
-      </p>
-      <p className="mt-2 text-sm text-slate-500">
-        Exporting the timetable last saved on {new Date(editedAt).toLocaleString()}
-        {initialsCount > 0
-          ? ` · teacher initials filled in for ${initialsCount} class${initialsCount > 1 ? "es" : ""} (Assign page) are included.`
-          : " · no teacher initials have been filled in on the Assign page yet."}
-      </p>
+    <Page title="Export" intro="Choose the timetables you want, then a format. Each one gets its own sheet or page.">
+      <ActionBar>
+        <button
+          onClick={() => void exportAs("xlsx")}
+          disabled={busy !== "" || selected.size === 0}
+          className={btnPrimary}
+          title="Fully editable, one sheet per timetable"
+        >
+          {busy === "xlsx" ? "Building…" : "⬇ Excel"}
+        </button>
+        <button onClick={() => void exportAs("pdf")} disabled={busy !== "" || selected.size === 0} className={btnSecondary}>
+          {busy === "pdf" ? "Building…" : "⬇ PDF"}
+        </button>
+        <button onClick={() => void exportAs("docx")} disabled={busy !== "" || selected.size === 0} className={btnSecondary}>
+          {busy === "docx" ? "Building…" : "⬇ Word"}
+        </button>
+        <span className="text-sm text-slate-600">
+          {selected.size} timetable{selected.size === 1 ? "" : "s"} selected
+        </span>
+        <span className="ml-auto flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={includeInitials}
+              onChange={(e) => setIncludeInitials(e.target.checked)}
+              className="h-4 w-4 accent-indigo-600"
+            />
+            Teacher initials{initialsCount === 0 && " (none filled in yet)"}
+          </label>
+          <OrientationToggle value={orientation} onChange={setOrientation} />
+        </span>
+        {message && (
+          <span role="status" className="w-full text-sm text-slate-700">
+            {message}
+          </span>
+        )}
+      </ActionBar>
 
-      {/* view selection */}
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      {draft.unplaced.length > 0 && (
+        <Notice tone="warning">
+          {draft.unplaced.length} weekly classes are not on this timetable yet. They are listed with the whole-college
+          table.{" "}
+          <Link href="/editor" className="font-medium underline">
+            Place them by hand
+          </Link>
+        </Notice>
+      )}
+      {stale && (
+        <Notice tone="warning">
+          Your data or settings changed after this timetable was made.{" "}
+          <Link href="/generate" className="font-medium underline">
+            Generate again
+          </Link>{" "}
+          if the changes matter.
+        </Notice>
+      )}
+
+      <section className={`${card} mt-4`}>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-semibold">Include:</span>
+          {quick.map((q) => (
+            <button
+              key={q.label}
+              onClick={() => {
+                setSelected(new Set(q.ids));
+                setMessage("");
+              }}
+              aria-pressed={isQuick(q.ids)}
+              className={`rounded-lg border px-3 py-1.5 font-medium ${
+                isQuick(q.ids)
+                  ? "border-indigo-600 bg-indigo-50 text-indigo-800"
+                  : "border-slate-200 text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {q.label}
+            </button>
+          ))}
+          <span className="ml-auto text-slate-500">
+            Last saved {new Date(draft.editedAt ?? draft.generatedAt).toLocaleString()}
+          </span>
+        </div>
         {master && (
-          <label className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+          <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-slate-800">
             <input
               type="checkbox"
               checked={selected.has(master.id)}
               onChange={() => toggle(master.id)}
               className="h-4 w-4 accent-indigo-600"
             />
-            Master timetable — the entire college in one table
+            Whole college in one table
           </label>
         )}
 
@@ -198,20 +261,26 @@ export default function ExportPage() {
           if (list.length === 0) return null;
           const on = list.filter((v) => selected.has(v.id)).length;
           return (
-            <div key={g.kind} className="mt-5 border-t border-slate-100 pt-4">
-              <div className="flex flex-wrap items-baseline gap-2">
-                <span className="text-sm font-semibold text-slate-800">
-                  {g.label} <span className="font-normal text-slate-500">— {g.hint}</span>
+            <details key={g.kind} className="mt-3 border-t border-slate-100 pt-3">
+              <summary className="cursor-pointer text-sm">
+                <input
+                  type="checkbox"
+                  aria-label={`All ${g.label.toLowerCase()}`}
+                  checked={on === list.length}
+                  ref={(el) => {
+                    if (el) el.indeterminate = on > 0 && on < list.length;
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={() => toggleGroup(g.kind, on < list.length)}
+                  className="mx-2 h-4 w-4 align-middle accent-indigo-600"
+                />
+                <span className="font-semibold text-slate-800">{g.label}</span>
+                <span className="text-slate-500">
+                  {" "}
+                  · {on} of {list.length} · {g.hint}
                 </span>
-                <span className="grow" />
-                <button
-                  onClick={() => toggleGroup(g.kind, on < list.length)}
-                  className="text-sm font-medium text-indigo-600 hover:underline"
-                >
-                  {on < list.length ? `Select all ${list.length}` : "Clear all"}
-                </button>
-              </div>
-              <div className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
+              </summary>
+              <div className="mt-2 grid grid-cols-1 gap-1 pl-6 sm:grid-cols-2 lg:grid-cols-3">
                 {list.map((v) => (
                   <label key={v.id} className="flex items-center gap-2 text-sm text-slate-700">
                     <input
@@ -224,59 +293,10 @@ export default function ExportPage() {
                   </label>
                 ))}
               </div>
-            </div>
+            </details>
           );
         })}
       </section>
-
-      {/* options + download */}
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-center gap-4">
-          <OrientationToggle value={orientation} onChange={setOrientation} />
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              checked={includeInitials}
-              onChange={(e) => setIncludeInitials(e.target.checked)}
-              className="h-4 w-4 accent-indigo-600"
-            />
-            Include teacher initials where assigned
-          </label>
-          <span className="grow" />
-          <span className="text-sm text-slate-500">
-            {selected.size} view{selected.size === 1 ? "" : "s"} selected
-          </span>
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-3">
-          <button
-            onClick={() => void exportAs("xlsx")}
-            disabled={busy !== ""}
-            className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
-          >
-            {busy === "xlsx" ? "Building…" : "⬇ Excel spreadsheet (.xlsx)"}
-          </button>
-          <button
-            onClick={() => void exportAs("pdf")}
-            disabled={busy !== ""}
-            className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-          >
-            {busy === "pdf" ? "Building…" : "⬇ PDF"}
-          </button>
-          <button
-            onClick={() => void exportAs("docx")}
-            disabled={busy !== ""}
-            className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-          >
-            {busy === "docx" ? "Building…" : "⬇ Word document (.docx)"}
-          </button>
-        </div>
-        {message && <p className="mt-3 text-sm text-slate-600">{message}</p>}
-        <p className="mt-3 text-xs text-slate-400">
-          The spreadsheet is fully editable — cell texts are plain text, one sheet
-          per view. The PDF and Word files put each view on its own page.
-        </p>
-      </section>
-    </main>
+    </Page>
   );
 }

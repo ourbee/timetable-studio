@@ -23,13 +23,13 @@ const SECTIONS: { id: string; title: string }[] = [
   { id: "ideas", title: "2. A few ideas that make it clear" },
   { id: "order", title: "3. The order to do things in" },
   { id: "home", title: "4. Home & where data lives" },
-  { id: "settings", title: "5. Settings — your weekly grid" },
-  { id: "import", title: "6. Import & Data — the spreadsheet" },
-  { id: "view", title: "7. View & Edit — correcting data" },
-  { id: "feasibility", title: "8. Feasibility — is it possible?" },
+  { id: "settings", title: "5. Week — your weekly grid" },
+  { id: "import", title: "6. Data — the spreadsheet" },
+  { id: "view", title: "7. Data — editing the tables" },
+  { id: "feasibility", title: "8. Check — is it possible?" },
   { id: "generate", title: "9. Generate — building the draft" },
-  { id: "editor", title: "10. Editor — hand-tuning" },
-  { id: "assign", title: "11. Assign — teachers to classes" },
+  { id: "editor", title: "10. Edit — hand-tuning" },
+  { id: "assign", title: "11. Teachers — who takes each class" },
   { id: "export", title: "12. Export — the finished timetable" },
   { id: "habits", title: "13. Habits & troubleshooting" },
 ];
@@ -127,7 +127,7 @@ export default function ManualPage() {
             <strong>The timetable gives slots to departments, not to individual
             teachers.</strong> When the app builds the grid it decides “the
             History department teaches here”, not “Professor X teaches here”. You
-            choose which teacher takes each class afterwards, on the Assign page.
+            choose which teacher takes each class afterwards, on the Teachers page.
             This matches how departments actually share teaching among staff.
           </p>
           <p>
@@ -153,25 +153,26 @@ export default function ManualPage() {
             login. Everything you enter is stored on your own computer, in your
             own browser — no other college or visitor can see it or change it.
             Because of that, keep a <strong>backup</strong> (a one-click download
-            on the Import &amp; Data page) so you never lose your work and can
+            on the Data page) so you never lose your work and can
             move it to another computer.
           </Note>
         </Section>
 
         <Section id="order" title="3. The order to do things in">
           <p>
-            The top menu is roughly the order to use it the first time. After
+            The numbers in the top menu are the order to use it the first time. After
             that you revisit only the pages you need.
           </p>
           <ol className="ml-5 list-decimal space-y-1">
-            <li><strong>Home</strong> — a quick overview and a start button.</li>
-            <li><strong>Settings</strong> — set your weekly grid.</li>
-            <li><strong>Import &amp; Data</strong> — upload your spreadsheet.</li>
-            <li><strong>View &amp; Edit</strong> — check and hand-correct data.</li>
-            <li><strong>Feasibility</strong> — ask whether a timetable is possible.</li>
+            <li><strong>Week</strong> — set your weekly grid.</li>
+            <li>
+              <strong>Data</strong> — upload your spreadsheet, or type into the
+              tables under <strong>Edit tables</strong>.
+            </li>
+            <li><strong>Check</strong> — ask whether a timetable is possible.</li>
             <li><strong>Generate</strong> — build the clash-free draft.</li>
-            <li><strong>Editor</strong> — nudge individual classes if you want.</li>
-            <li><strong>Assign</strong> — write in which teacher takes each class.</li>
+            <li><strong>Edit</strong> — nudge individual classes if you want.</li>
+            <li><strong>Teachers</strong> — write in which teacher takes each class.</li>
             <li><strong>Export</strong> — download the finished timetable.</li>
           </ol>
         </Section>
@@ -179,8 +180,8 @@ export default function ManualPage() {
         <Section id="home" title="4. Home, and where your data lives">
           <p>
             The Home page is just a friendly starting point: one line on what the
-            app does, a <strong>Get started</strong> button, and the five steps to
-            a finished timetable. There is nothing to set up and nothing to log
+            app does, a <strong>Start with step 1</strong> button, and the seven steps to a
+            finished timetable. There is nothing to set up and nothing to log
             into — click straight through to whichever step you need.
           </p>
           <p>
@@ -196,14 +197,14 @@ export default function ManualPage() {
             </li>
             <li>
               To guard against that, use <strong>Download backup</strong> on the
-              Import &amp; Data page every so often. It saves everything as one
+              Data page every so often. It saves everything as one
               small file you can keep safe or carry to another computer and load
               with <strong>Restore from backup</strong>.
             </li>
           </ul>
         </Section>
 
-        <Section id="settings" title="5. Settings — your weekly grid">
+        <Section id="settings" title="5. Week — your weekly grid">
           <p>Describe the shape of your teaching week, before any classes exist.</p>
           <ul className="ml-5 list-disc space-y-1">
             <li>
@@ -211,8 +212,8 @@ export default function ManualPage() {
               how many periods it has. Days can differ (Saturday can be shorter).
             </li>
             <li>
-              <strong>Breaks:</strong> mark any period that is a recess with no
-              classes. If your college has no fixed break, leave these empty.
+              <strong>Breaks:</strong> tick “College has a recess” and choose which
+              period it falls in on each day. The break takes up that whole period. If your college has no fixed break, leave these empty.
             </li>
             <li><strong>Period length</strong> in minutes is for your printouts.</li>
             <li>
@@ -226,12 +227,12 @@ export default function ManualPage() {
             </li>
           </ul>
           <p>
-            Click <strong>Save</strong> when done. Nothing here saves while the
-            app is locked — unlock on Home first.
+            Click <strong>Save settings</strong> when done. The app warns you if you
+            leave with unsaved changes.
           </p>
         </Section>
 
-        <Section id="import" title="6. Import & Data — the spreadsheet">
+        <Section id="import" title="6. Data — the spreadsheet">
           <p>
             The main way to get your information in. You work with{" "}
             <strong>one workbook</strong> that has five tabs, in a program you
@@ -244,7 +245,7 @@ export default function ManualPage() {
               correct headings and a “READ ME FIRST” tab explaining every column.
             </li>
             <li>
-              <strong>Example workbook</strong> — the same thing filled in with a
+              <strong>Filled sample</strong> — the same thing filled in with a
               complete imaginary sample college. Study it, then replace the sample
               rows with your own.
             </li>
@@ -297,18 +298,25 @@ export default function ManualPage() {
             what links this paper to the Combinations sheet, so it must match the
             wording there.
           </Note>
+          <Note>
+            <strong>Several papers of the same kind in one semester?</strong> A
+            Semester V Major often has four. Give each its own row with its own{" "}
+            <strong>Paper title</strong> (for example <em>DSC-9 Modern Poetry</em>).
+            The app schedules all of them and never puts two at the same time for
+            the same students.
+          </Note>
           <p>
             <strong>Teachers</strong> — one row per teacher: unique{" "}
             <strong>initials</strong> (they identify the teacher everywhere),
             name, department, rank, the weekly minimum classes they must get (for
-            CAS), their maximum, and an optional off-day.
+            CAS), their maximum, and an optional P-Day (off-day).
           </p>
           <p>
             <strong>Enrolment</strong> — student numbers. A row with Component and
             Option blank is a major’s <strong>total strength</strong>; a row with
             them filled in is how many chose that option. Option rows are
-            optional — leave them out and the app estimates an even split and
-            marks it clearly as an estimate.
+            optional — leave some out and the app shares the remaining students evenly
+            between those options.
           </p>
           <p>
             <strong>Rooms</strong> — one row per room: name, seats, and type
@@ -317,10 +325,10 @@ export default function ManualPage() {
           </p>
           <p className="font-semibold text-slate-800">Uploading</p>
           <p>
-            Click <strong>Upload</strong>, choose your file, and the app reads it.
+            Click <strong>Choose workbook</strong>, pick your file, and the app reads it.
             It shows <strong>red problems</strong> (contradictory or unusable —
             must be fixed before saving) and <strong>amber notices</strong>
-            (worth knowing, not fatal). If it passes, click <strong>Save all</strong>{" "}
+            (worth knowing, not fatal). If it passes, click <strong>Save this data</strong>{" "}
             to store it in your browser. This page also has{" "}
             <strong>Download backup</strong> (saves everything as one file) and{" "}
             <strong>Restore from backup</strong> (loads such a file back) — your
@@ -328,13 +336,17 @@ export default function ManualPage() {
           </p>
         </Section>
 
-        <Section id="view" title="7. View & Edit — correcting data by hand">
+        <Section id="view" title="7. Data → Edit tables — correcting data by hand">
           <p>
             Everything you uploaded appears here as five editable tables. Use this
             for small fixes without re-uploading the whole spreadsheet.
           </p>
           <ul className="ml-5 list-disc space-y-1">
-            <li>Click any cell to change it.</li>
+            <li>
+              Click any cell to change it. Names already in use are suggested as
+              you type, so spellings stay the same.
+            </li>
+            <li><strong>Find</strong> narrows a long table to the rows you want.</li>
             <li><strong>+ Add row</strong> adds a blank row to the current table.</li>
             <li>The <strong>✕</strong> at the end of a row deletes it.</li>
             <li>
@@ -342,7 +354,7 @@ export default function ManualPage() {
               checks and refuses to save if there is a red problem.
             </li>
             <li>
-              <strong>Discard changes &amp; reload</strong> throws away unsaved
+              <strong>Discard changes</strong> throws away unsaved
               edits and reloads the last saved version.
             </li>
           </ul>
@@ -353,7 +365,7 @@ export default function ManualPage() {
           </p>
         </Section>
 
-        <Section id="feasibility" title="8. Feasibility — is a timetable even possible?">
+        <Section id="feasibility" title="8. Check — is a timetable even possible?">
           <p>
             Before building anything, this page does the arithmetic a human would
             do to sanity-check the plan and reports it in words:
@@ -369,8 +381,8 @@ export default function ManualPage() {
               minimum — flagging the short-staffed and the over-committed.
             </li>
             <li>
-              <strong>Room capacity:</strong> where a class is bigger than the
-              largest suitable room and must be split into sections.
+              <strong>Room capacity:</strong> whether the big classes fit in the big
+              rooms you have, and where a class must be split into sections.
             </li>
             <li>
               <strong>Reserve classes:</strong> if there is spare room in the
@@ -378,15 +390,16 @@ export default function ManualPage() {
             </li>
           </ul>
           <p>
-            Read the notes, fix anything serious back on Import / View &amp; Edit,
-            and return. A healthy verdict here means Generate is very likely to
+            Anything under <strong>Fix first</strong> must be put right on the Data
+            page before a full timetable is possible. The tables below it open when
+            you click them. A verdict without red means Generate is very likely to
             succeed.
           </p>
         </Section>
 
         <Section id="generate" title="9. Generate — building the draft">
           <p>
-            Click <strong>Generate draft timetable</strong> and the app places
+            Click <strong>Generate timetable</strong> and the app places
             every class so that no hard rule is broken: no cohort, room or
             department is ever in two places at once, room types are respected,
             and your settings are honoured.
@@ -398,33 +411,39 @@ export default function ManualPage() {
               placed (with the reason).
             </li>
             <li>
-              Pick a <strong>view</strong> — the whole master table, or one
-              cohort, department or room — and flip between{" "}
+              Look at it by <strong>students</strong>, <strong>department</strong> or{" "}
+              <strong>room</strong>, or see the <strong>whole college</strong>, and flip between{" "}
               <strong>days across</strong> and <strong>days down</strong>.
             </li>
           </ul>
           <p>
-            The result is saved as your working draft. Generate again any time;
-            each run is independent.
+            Shared classes are merged to save teachers, but only as far as your rooms
+            and staff allow: if too many classes would need the one big hall, the
+            app opens smaller parallel sections instead.
+          </p>
+          <p>
+            The result is saved as your working draft. You can generate again any
+            time. Classes you <strong>locked</strong> on the Edit page stay where
+            they are, and if you changed the timetable by hand the app asks first
+            and keeps the old one under <strong>Saved versions</strong>. If your data
+            has changed since the draft was made, the app tells you.
           </p>
         </Section>
 
-        <Section id="editor" title="10. Editor — hand-tuning the draft">
+        <Section id="editor" title="10. Edit — hand-tuning the draft">
           <p>
-            Generate gives you a correct timetable; the Editor lets you make it
-            nicer — moving a class to a preferred time, freeing a room — without
+            Generate gives you a correct timetable; the Edit page lets you make it nicer — moving a class to a preferred time, freeing a room — without
             ever creating a clash.
           </p>
           <ol className="ml-5 list-decimal space-y-1">
             <li><strong>Click a class</strong> to pick it up.</li>
             <li>
-              <strong>Click any cell</strong> to move it there. If the move would
-              break a rule, the app refuses and tells you why in plain words. If
-              it’s allowed, it moves.
+              The boxes that can take it <strong>turn green</strong>. Click one to move
+              it there. Point at any other box and the app tells you why it is not
+              possible. <strong>Undo</strong> takes back the last change.
             </li>
             <li>
-              <strong>Lock</strong> a class (🔒) to protect it from accidental
-              moves.
+              <strong>Lock</strong> a class (🔒) to keep it in place, both here and when you generate again.
             </li>
             <li>
               <strong>Take a class off the grid</strong> to park it in the
@@ -447,7 +466,7 @@ export default function ManualPage() {
           </p>
         </Section>
 
-        <Section id="assign" title="11. Assign — putting teachers to classes">
+        <Section id="assign" title="11. Teachers — putting teachers to classes">
           <p>
             The timetable allocates slots to departments; here a department writes
             in which teacher takes each class.
@@ -462,8 +481,7 @@ export default function ManualPage() {
               the Teachers sheet). A drop-down suggests your department’s initials.
             </li>
             <li>
-              The app checks live and warns about unrecognised initials, a teacher
-              on their off-day, a <strong>double-booking</strong>, going over a
+              The app checks live and warns about unrecognised initials, a teacher on their P-Day (off-day), a <strong>double-booking</strong>, going over a
               teacher’s weekly maximum, or too many classes in a row.
             </li>
             <li>
@@ -483,11 +501,13 @@ export default function ManualPage() {
             <li>
               <strong>Tick the views you want:</strong> the Master timetable,
               individual cohorts, departments, or rooms. All ticked by default;
-              use Select all / Clear all per group.
+              use “Whole college only” or “Nothing” for a quick start, then open a
+              group to pick from it.
             </li>
             <li>
               Choose <strong>days across</strong> or <strong>days down</strong>,
-              and whether to <strong>include teacher initials</strong> from Assign.
+              and whether to <strong>include teacher initials</strong> from the
+              Teachers page.
             </li>
             <li>
               Click a download button:
@@ -516,7 +536,7 @@ export default function ManualPage() {
         <Section id="habits" title="13. Everyday habits and troubleshooting">
           <ul className="ml-5 list-disc space-y-1">
             <li>
-              <strong>Download a backup</strong> from Import now and then — it’s
+              <strong>Download a backup</strong> from the Data page now and then — it’s
               your undo of last resort, and the only way to move your work to
               another computer or recover it if the browser is cleared.
             </li>
@@ -534,8 +554,8 @@ export default function ManualPage() {
               Course Type and Semester.
             </li>
             <li>
-              <strong>A class won’t move in the Editor:</strong> read the refusal
-              message — it names the exact rule in the way.
+              <strong>A class won’t move on the Edit page:</strong> point at the box — it
+              names the exact rule in the way.
             </li>
             <li>
               <strong>Export looks empty:</strong> you haven’t generated a draft
