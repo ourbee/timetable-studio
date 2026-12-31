@@ -17,6 +17,7 @@ import { buildTemplateWorkbook } from "@/lib/xlsx/template";
 import ExcelJS from "exceljs";
 import { findClashes, gapCost, moveTargets, softScore, solve, tryMove, verify } from "@/lib/solver/engine";
 import { applyMoves, applyTeachers, describeFix, fixAll, suggestFixes } from "@/lib/solver/suggest";
+import { dayValue, nextSort, sortRows } from "@/lib/client/sort";
 import type { SolveInput, SolveResult } from "@/lib/solver/types";
 
 const grid: TimeGrid = defaultTimeGrid();
@@ -817,6 +818,18 @@ testAsync("every column survives the workbook, and older workbooks still open", 
   assert.deepEqual(old.problems, []);
   assert.equal(old.data.offerings, undefined); // so what was typed by hand is kept
   assert.deepEqual([old.data.teachers[0].multiDept, old.data.rooms[0].homeOnly, old.data.papers[0].maxGroup], [false, false, 0]);
+});
+
+test("sorting a table: numbers by size, blanks last both ways, ties and the third click keep the order", () => {
+  const rows = [{ id: 1, v: "Room 10" }, { id: 2, v: "" }, { id: 3, v: "room 2" }, { id: 4, v: "Room 10" }];
+  const ids = (desc: boolean) => sortRows(rows, { by: "v", desc }, (r) => r.v).map((r) => r.id);
+  assert.deepEqual(ids(false), [3, 1, 4, 2]);
+  assert.deepEqual(ids(true), [1, 4, 3, 2]);
+  assert.deepEqual(sortRows([10, 9, 100], { by: "", desc: false }, (n) => n), [9, 10, 100]);
+  assert.deepEqual(sortRows(["Wednesday", "", "Monday"], { by: "", desc: false }, dayValue), ["Monday", "Wednesday", ""]);
+  const up = nextSort(null, "v");
+  const down = nextSort(up, "v");
+  assert.deepEqual([up, down, nextSort(down, "v")], [{ by: "v", desc: false }, { by: "v", desc: true }, null]);
 });
 
 void (async () => {

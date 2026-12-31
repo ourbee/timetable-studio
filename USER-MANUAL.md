@@ -254,6 +254,10 @@ this page for small fixes without re-uploading the whole spreadsheet:
 - Click any cell to change it. Names already in use are suggested as you type, so
   spellings stay the same.
 - **Find** narrows a long table to the rows you want.
+- Click a **column heading** to sort by it, again to reverse it, and a third time to go
+  back. Tables on the other pages sort the same way. Sorting only changes what you see:
+  saved rows keep their order and their number (#). Rows stay put while you type; click
+  the heading again to re-sort.
 - Papers and Teachers have some columns that are rarely needed, such as *Fixed times* or
   *Unavailable times*. Click **more columns**, above the table, to show them.
 - **+ Add row** adds a blank row to the current table.

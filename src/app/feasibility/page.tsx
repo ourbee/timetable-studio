@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ExtraClasses } from "@/components/ExtraClasses";
 import { CombinationList } from "@/components/CombinationList";
+import { SortTh } from "@/components/SortTh";
 import { Fold, FoldedList, Notice, Page } from "@/components/ui";
 import {
   DATASET_KEYS,
@@ -22,8 +23,9 @@ import {
   defaultTimeGrid,
   normName,
 } from "@/lib/model/types";
-import type { FeasibilityReport, Verdict } from "@/lib/model/feasibility";
+import type { CohortLoad, DeptReport, FeasibilityReport, ReserveRow, Verdict } from "@/lib/model/feasibility";
 import { loadData, saveData } from "@/lib/client/api";
+import { SortValue, sortRows, useSort } from "@/lib/client/sort";
 
 const VERDICT_STYLE: Record<Verdict, string> = {
   ok: "bg-emerald-50 text-emerald-800 border-emerald-200",
@@ -43,6 +45,45 @@ const VERDICT_WORD: Record<Verdict, string> = {
   error: "Not feasible as entered",
 };
 
+// What each column of the three tables sorts by; problems come before "OK".
+const VERDICT_ORDER: Record<Verdict, number> = { error: 0, warning: 1, ok: 2 };
+
+function cohortValue(c: CohortLoad, by: string): SortValue {
+  switch (by) {
+    case "semester": return c.semester;
+    case "major": return c.major;
+    case "strength": return c.strength;
+    case "periods": return c.weeklyPeriods;
+    default: return VERDICT_ORDER[c.verdict];
+  }
+}
+
+function deptValue(d: DeptReport, by: string): SortValue {
+  switch (by) {
+    case "department": return d.department;
+    case "teachers": return d.teacherCount + d.helperCount;
+    case "classes": return d.demand;
+    case "required": return d.required || null;
+    case "casFloor": return d.casFloor;
+    case "ceiling": return d.ceiling;
+    case "usable": return d.supplyBound;
+    case "verdict": return VERDICT_ORDER[d.verdict];
+    default: return d.bySemester[Number(by.slice(3))]; // "sem1", "sem2", …
+  }
+}
+
+function reserveValue(r: ReserveRow, by: string): SortValue {
+  switch (by) {
+    case "department": return r.department;
+    case "teachers": return r.teacherCount;
+    case "classes": return r.demand;
+    case "shortfall": return r.shortfall;
+    case "proportional": return r.proportionalExtra;
+    case "final": return r.finalExtra;
+    default: return r.total;
+  }
+}
+
 function Chip({ v }: { v: Verdict }) {
   return (
     <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${VERDICT_CHIP[v]}`}>
@@ -56,6 +97,9 @@ export default function FeasibilityPage() {
   const [empty, setEmpty] = useState(false);
   const [inputs, setInputs] = useState<{ data: Datasets; grid: TimeGrid; general: GeneralSettings } | null>(null);
   const [saveError, setSaveError] = useState("");
+  const cohortSort = useSort();
+  const deptSort = useSort();
+  const reserveSort = useSort();
 
   useEffect(() => {
     // Load everything, then run the checker locally (it is pure arithmetic).
@@ -186,15 +230,15 @@ export default function FeasibilityPage() {
         <table className="mt-3 w-full text-sm">
           <thead>
             <tr className="border-b border-slate-200 text-left text-slate-500">
-              <th className="py-1.5 pr-2">Sem</th>
-              <th className="py-1.5 pr-2">Major</th>
-              <th className="py-1.5 pr-2">Strength</th>
-              <th className="py-1.5 pr-2">Periods/week</th>
-              <th className="py-1.5" />
+              <SortTh by="semester" {...cohortSort} className="py-1.5 pr-2">Sem</SortTh>
+              <SortTh by="major" {...cohortSort} className="py-1.5 pr-2">Major</SortTh>
+              <SortTh by="strength" {...cohortSort} className="py-1.5 pr-2">Strength</SortTh>
+              <SortTh by="periods" {...cohortSort} className="py-1.5 pr-2">Periods/week</SortTh>
+              <SortTh by="verdict" {...cohortSort} className="py-1.5 pr-2">Status</SortTh>
             </tr>
           </thead>
           <tbody>
-            {report.cohorts.map((c, i) => (
+            {sortRows(report.cohorts, cohortSort.sort, cohortValue).map((c, i) => (
               <tr key={i} className="border-b border-slate-100 last:border-0">
                 <td className="py-1.5 pr-2">{c.semester}</td>
                 <td className="py-1.5 pr-2 font-medium">{c.major}</td>
@@ -221,21 +265,21 @@ export default function FeasibilityPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-left text-slate-500">
-                <th className="py-1.5 pr-2">Department</th>
-                <th className="py-1.5 pr-2">Teachers</th>
-                <th className="py-1.5 pr-2">Classes/wk</th>
+                <SortTh by="department" {...deptSort} className="py-1.5 pr-2">Department</SortTh>
+                <SortTh by="teachers" {...deptSort} className="py-1.5 pr-2">Teachers</SortTh>
+                <SortTh by="classes" {...deptSort} className="py-1.5 pr-2">Classes/wk</SortTh>
                 {report.semestersChecked.map((s) => (
-                  <th key={s} className="py-1.5 pr-2 font-normal">Sem {s}</th>
+                  <SortTh key={s} by={`sem${s}`} {...deptSort} className="whitespace-nowrap py-1.5 pr-2 font-normal">Sem {s}</SortTh>
                 ))}
-                {hasMinimums && <th className="py-1.5 pr-2">Needs at least</th>}
-                <th className="py-1.5 pr-2">CAS floor</th>
-                <th className="py-1.5 pr-2">Ceiling</th>
-                <th className="py-1.5 pr-2">Usable*</th>
-                <th className="py-1.5" />
+                {hasMinimums && <SortTh by="required" {...deptSort} className="py-1.5 pr-2">Needs at least</SortTh>}
+                <SortTh by="casFloor" {...deptSort} className="py-1.5 pr-2">CAS floor</SortTh>
+                <SortTh by="ceiling" {...deptSort} className="py-1.5 pr-2">Ceiling</SortTh>
+                <SortTh by="usable" {...deptSort} className="py-1.5 pr-2">Usable*</SortTh>
+                <SortTh by="verdict" {...deptSort} className="py-1.5 pr-2">Status</SortTh>
               </tr>
             </thead>
             <tbody>
-              {report.departments.map((d, i) => (
+              {sortRows(report.departments, deptSort.sort, deptValue).map((d, i) => (
                 <tr key={i} className="border-b border-slate-100 last:border-0">
                   <td className="py-1.5 pr-2 font-medium">{d.department}</td>
                   <td className="py-1.5 pr-2">
@@ -302,17 +346,17 @@ export default function FeasibilityPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-left text-slate-500">
-                  <th className="py-1.5 pr-2">Department</th>
-                  <th className="py-1.5 pr-2">Teachers</th>
-                  <th className="py-1.5 pr-2">Classes/wk</th>
-                  <th className="py-1.5 pr-2">1 · CAS shortfall</th>
-                  <th className="py-1.5 pr-2">2 · Proportional</th>
-                  <th className="py-1.5 pr-2">3 · Final</th>
-                  <th className="py-1.5 pr-2 font-semibold">Suggested</th>
+                  <SortTh by="department" {...reserveSort} className="py-1.5 pr-2">Department</SortTh>
+                  <SortTh by="teachers" {...reserveSort} className="py-1.5 pr-2">Teachers</SortTh>
+                  <SortTh by="classes" {...reserveSort} className="py-1.5 pr-2">Classes/wk</SortTh>
+                  <SortTh by="shortfall" {...reserveSort} className="py-1.5 pr-2">1 · CAS shortfall</SortTh>
+                  <SortTh by="proportional" {...reserveSort} className="py-1.5 pr-2">2 · Proportional</SortTh>
+                  <SortTh by="final" {...reserveSort} className="py-1.5 pr-2">3 · Final</SortTh>
+                  <SortTh by="total" {...reserveSort} className="py-1.5 pr-2 font-semibold">Suggested</SortTh>
                 </tr>
               </thead>
               <tbody>
-                {report.reserves.map((r, i) => (
+                {sortRows(report.reserves, reserveSort.sort, reserveValue).map((r, i) => (
                   <tr key={i} className="border-b border-slate-100 last:border-0">
                     <td className="py-1.5 pr-2 font-medium">{r.department}</td>
                     <td className="py-1.5 pr-2">{r.teacherCount}</td>

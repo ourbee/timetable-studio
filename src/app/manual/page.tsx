@@ -4,11 +4,12 @@
  */
 
 // The in-app user manual. A plain-language guide to every page, written for a
-// non-programmer. Static content only (no data, no client hooks), so it stays
-// a lightweight server component. The same text lives in USER-MANUAL.md at the
-// repo root for reading/printing on GitHub.
+// non-programmer. Static content only (no data), so it stays a lightweight
+// server component; only the sortable table runs in the browser. The same text
+// lives in USER-MANUAL.md at the repo root for reading/printing on GitHub.
 
 import Link from "next/link";
+import { ManualTable } from "@/components/ManualTable";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -284,38 +285,22 @@ export default function ManualPage() {
           <p>
             <strong>Papers</strong> — one row per paper actually taught:
           </p>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="bg-slate-50 text-left">
-                  <th className="border border-slate-200 px-2 py-1.5">Column</th>
-                  <th className="border border-slate-200 px-2 py-1.5">What to put</th>
-                  <th className="border border-slate-200 px-2 py-1.5">Needed?</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[
-                  ["Subject or Paper Name", "The subject, spelled exactly as in Combinations (e.g. Alternative English)", "Yes"],
-                  ["Course Type", "Major, Minor, IDC, AEC, CVAC… (base word, no numbers)", "Yes"],
-                  ["Department offered by", "The department that teaches it (Alternative English → English)", "Yes"],
-                  ["Semester", "1–8", "Yes"],
-                  ["Sessions per week", "How many separate classes happen each week", "Yes"],
-                  ["Periods per session", "1 for a normal class; 2 for a double period / practical", "Optional (blank = 1)"],
-                  ["Room type", "Blank for any ordinary room; Lab or Seminar to require that kind", "Optional"],
-                  ["Paper title", "A custom name for the printout; blank gives an automatic one", "Optional"],
-                  ["Largest group size", "The most students in one group, such as 15 for a lab. A bigger class is split into batches", "Optional"],
-                  ["Same-time group", "Any short word. Papers with the same word always meet at the same time (AEC A and AEC B)", "Optional"],
-                  ["Fixed times", "Where its classes must be, such as Mon 3, Wed 4", "Optional"],
-                ].map(([c, w, n]) => (
-                  <tr key={c}>
-                    <td className="border border-slate-200 px-2 py-1.5 font-medium">{c}</td>
-                    <td className="border border-slate-200 px-2 py-1.5">{w}</td>
-                    <td className="border border-slate-200 px-2 py-1.5">{n}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ManualTable
+            headers={["Column", "What to put", "Needed?"]}
+            rows={[
+              ["Subject or Paper Name", "The subject, spelled exactly as in Combinations (e.g. Alternative English)", "Yes"],
+              ["Course Type", "Major, Minor, IDC, AEC, CVAC… (base word, no numbers)", "Yes"],
+              ["Department offered by", "The department that teaches it (Alternative English → English)", "Yes"],
+              ["Semester", "1–8", "Yes"],
+              ["Sessions per week", "How many separate classes happen each week", "Yes"],
+              ["Periods per session", "1 for a normal class; 2 for a double period / practical", "Optional (blank = 1)"],
+              ["Room type", "Blank for any ordinary room; Lab or Seminar to require that kind", "Optional"],
+              ["Paper title", "A custom name for the printout; blank gives an automatic one", "Optional"],
+              ["Largest group size", "The most students in one group, such as 15 for a lab. A bigger class is split into batches", "Optional"],
+              ["Same-time group", "Any short word. Papers with the same word always meet at the same time (AEC A and AEC B)", "Optional"],
+              ["Fixed times", "Where its classes must be, such as Mon 3, Wed 4", "Optional"],
+            ]}
+          />
           <Note>
             <strong>Why “Subject or Paper Name” and not just the department?</strong>{" "}
             Because the name students choose and the department that teaches it
@@ -395,6 +380,11 @@ export default function ManualPage() {
               you type, so spellings stay the same.
             </li>
             <li><strong>Find</strong> narrows a long table to the rows you want.</li>
+            <li>
+              Click a <strong>column heading</strong> to sort by it, again to reverse it, and a third time to go back.
+              Tables on the other pages sort the same way. Sorting only changes what you see: saved rows keep their
+              order and their number (#). Rows stay put while you type; click the heading again to re-sort.
+            </li>
             <li>Papers and Teachers have some columns that are rarely needed, such as <em>Fixed times</em> or <em>Unavailable times</em>. Click <strong>more columns</strong>, above the table, to show them.</li>
             <li><strong>+ Add row</strong> adds a blank row to the current table.</li>
             <li>The <strong>✕</strong> at the end of a row deletes it.</li>

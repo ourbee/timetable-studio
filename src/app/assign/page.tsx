@@ -35,6 +35,8 @@ import { isAway, maxInRow, planningData, teachesDepartment, teachesPaper } from 
 import { loadData, saveData } from "@/lib/client/api";
 import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
 import { ActionBar, FoldedList, Notice, Page, SavedNote, btnPrimary, card } from "@/components/ui";
+import { SortTh } from "@/components/SortTh";
+import { SortValue, dayValue, sortRows, useSort } from "@/lib/client/sort";
 import { useOrientation } from "@/lib/client/useOrientation";
 import TimetableGrid, { OrientationToggle } from "@/components/TimetableGrid";
 
@@ -68,6 +70,7 @@ export default function AssignPage() {
   const [assignments, setAssignments] = useState<Record<string, string>>({});
   const [general, setGeneral] = useState<GeneralSettings>(defaultGeneralSettings);
   const [orientation, setOrientation] = useOrientation();
+  const sorter = useSort(); // the teachers table
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -344,6 +347,23 @@ export default function AssignPage() {
     );
   if (!draft || !grid || !data) return <Page title="Assign teachers" />;
 
+  const sortValue = (t: TeacherRow, by: string): SortValue => {
+    const n = weeklyCount.get(normName(t.initials)) ?? 0;
+    switch (by) {
+      case "initials": return t.initials;
+      case "name": return t.name;
+      case "offDay": return dayValue(t.offDay);
+      case "assigned": return n;
+      case "casMin": return t.casMinPerWeek;
+      case "max": return t.maxPerWeek;
+      // over the maximum first, then those furthest from their CAS minimum
+      default:
+        return t.maxPerWeek > 0 && n > t.maxPerWeek
+          ? -1000 - (n - t.maxPerWeek)
+          : Math.min(0, n - t.casMinPerWeek);
+    }
+  };
+
   // only the chosen department's problems in full, and where the others are; one
   // that touches two departments is shown in both
   const deptsOf = (i: Issue) =>
@@ -494,17 +514,17 @@ export default function AssignPage() {
             <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-left text-slate-500">
-                  <th className="px-2 py-1.5">Initials</th>
-                  <th className="px-2 py-1.5">Name</th>
-                  <th className="px-2 py-1.5">P-Day</th>
-                  <th className="px-2 py-1.5 text-right">Assigned</th>
-                  <th className="px-2 py-1.5 text-right">CAS min</th>
-                  <th className="px-2 py-1.5 text-right">Max</th>
-                  <th className="px-2 py-1.5">Status</th>
+                  <SortTh by="initials" {...sorter} className="px-2 py-1.5">Initials</SortTh>
+                  <SortTh by="name" {...sorter} className="px-2 py-1.5">Name</SortTh>
+                  <SortTh by="offDay" {...sorter} className="px-2 py-1.5">P-Day</SortTh>
+                  <SortTh by="assigned" {...sorter} className="px-2 py-1.5 text-right">Assigned</SortTh>
+                  <SortTh by="casMin" {...sorter} className="px-2 py-1.5 text-right">CAS min</SortTh>
+                  <SortTh by="max" {...sorter} className="px-2 py-1.5 text-right">Max</SortTh>
+                  <SortTh by="status" {...sorter} className="px-2 py-1.5">Status</SortTh>
                 </tr>
               </thead>
               <tbody>
-                {deptTeachers.map((t) => {
+                {sortRows(deptTeachers, sorter.sort, sortValue).map((t) => {
                   const n = weeklyCount.get(normName(t.initials)) ?? 0;
                   const status =
                     t.maxPerWeek > 0 && n > t.maxPerWeek ? (

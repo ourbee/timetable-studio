@@ -19,8 +19,10 @@ import {
   ValidationIssue,
 } from "@/lib/model/types";
 import { loadData, saveData } from "@/lib/client/api";
+import { Sort, SortValue, dayValue, nextSort, sortRows } from "@/lib/client/sort";
 import { useUnsavedGuard } from "@/lib/client/useUnsavedGuard";
 import { DataTabs } from "@/components/SiteNav";
+import { SortTh } from "@/components/SortTh";
 import { ActionBar, FoldedList, Notice, Page, SavedNote, btnPrimary, btnSecondary } from "@/components/ui";
 
 /* ---------- Column configuration drives the whole editor ---------- */
@@ -108,6 +110,21 @@ const LABELS: Record<DatasetKey, string> = {
 type Row = Record<string, unknown>;
 type Tables = Record<DatasetKey, Row[]>;
 
+// What a cell sorts by. An empty cell, and a 0 that is shown as one, is a blank.
+function sortValue(row: Row, col: Col): SortValue {
+  const v = row[col.key];
+  if (col.kind === "bool") return v ? 0 : 1; // ticked first
+  if (Array.isArray(v)) return v.join(", ");
+  if (v === undefined || v === null || (col.hint && v === 0)) return null;
+  if (typeof v === "number") return v;
+  return col.kind === "day" ? dayValue(String(v)) : String(v).trim();
+}
+
+// A sorted table: the row numbers in the order shown, worked out when the
+// heading is clicked so that a row never moves away while it is being edited.
+// Rows added since then are not listed, and come last.
+type SortedTable = { sort: Sort; order: number[] };
+
 function emptyRow(cols: Col[]): Row {
   const r: Row = {};
   cols.forEach((c) => {
@@ -150,6 +167,7 @@ export default function DataPage() {
   const [busy, setBusy] = useState(false);
   const [find, setFind] = useState("");
   const [more, setMore] = useState(false); // show the rarely needed columns
+  const [sorted, setSorted] = useState<Partial<Record<DatasetKey, SortedTable>>>({}); // view only
   const newRow = useRef(false);
   const tableEnd = useRef<HTMLTableSectionElement>(null);
 
@@ -170,6 +188,7 @@ export default function DataPage() {
       t[key] = ((await loadData<Row[]>(`dataset:${key}`)) ?? []) as Row[];
     }
     setTables(t);
+    setSorted({});
     setDirty(false);
     setIssues([]);
     setMessage("");
@@ -210,6 +229,12 @@ export default function DataPage() {
 
   function deleteRow(i: number) {
     setTables((t) => t && { ...t, [active]: t[active].filter((_, j) => j !== i) });
+    setSorted((all) => {
+      const s = all[active];
+      if (!s) return all;
+      const order = s.order.filter((j) => j !== i).map((j) => (j > i ? j - 1 : j));
+      return { ...all, [active]: { ...s, order } };
+    });
     setDirty(true);
   }
 
@@ -267,6 +292,20 @@ export default function DataPage() {
   }
 
   const allCols = COLUMNS[active];
+  const sort = sorted[active]?.sort ?? null;
+  function onSort(by: string) {
+    if (!tables) return;
+    const next = nextSort(sort, by);
+    const col = allCols.find((c) => c.key === by);
+    const order = sortRows(
+      tables[active].map((_, i) => i),
+      next,
+      (i) => (col ? sortValue(tables[active][i], col) : i) // no column: the row number
+    );
+    setSorted((all) => ({ ...all, [active]: next ? { sort: next, order } : undefined }));
+  }
+  const order = sorted[active]?.order ?? [];
+  const inOrder = [...order, ...tables[active].map((_, i) => i).slice(order.length)];
   const cols = allCols.filter((c) => more || !c.more);
   const extraCols = allCols.filter((c) => c.more);
   const filled = (row: Row, c: Col) => {
@@ -276,8 +315,8 @@ export default function DataPage() {
   const extraUsed = extraCols.some((c) => tables[active].some((row) => filled(row, c)));
   const needle = find.trim().toLowerCase();
   const matches = (row: Row, c: Col) => String(row[c.key] ?? "").toLowerCase().includes(needle);
-  const visible = tables[active]
-    .map((row, i) => ({ row, i }))
+  const visible = inOrder
+    .map((i) => ({ row: tables[active][i], i }))
     .filter(
       ({ row }) =>
         !needle || allCols.some((c) => matches(row, c))
@@ -359,7 +398,17 @@ export default function DataPage() {
         ))}
         {extraCols.length > 0 && (
           <button
-            onClick={() => setMore(!more)}
+            onClick={() => {
+              // never leave a table sorted by a column that is not shown
+              if (more)
+                setSorted((all) => {
+                  const kept = { ...all };
+                  for (const key of DATASET_KEYS)
+                    if (COLUMNS[key].some((c) => c.more && c.key === kept[key]?.sort?.by)) delete kept[key];
+                  return kept;
+                });
+              setMore(!more);
+            }}
             aria-expanded={more}
             title={extraCols.map((c) => c.label).join(", ")}
             className="ml-auto px-1 text-sm font-medium text-indigo-700 hover:underline"
@@ -401,11 +450,24 @@ export default function DataPage() {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-left">
-              <th className="w-10 px-2 py-2 text-right text-xs font-normal text-slate-400">#</th>
+              <SortTh
+                by="#"
+                sort={sort}
+                onSort={onSort}
+                className="w-14 whitespace-nowrap px-2 py-2 text-right text-xs font-normal text-slate-400"
+              >
+                #
+              </SortTh>
               {cols.map((c) => (
-                <th key={c.key} className="px-3 py-2 font-semibold text-slate-700">
+                <SortTh
+                  key={c.key}
+                  by={c.key}
+                  sort={sort}
+                  onSort={onSort}
+                  className="px-3 py-2 font-semibold text-slate-700"
+                >
                   {c.label}
-                </th>
+                </SortTh>
               ))}
               <th className="w-10" />
             </tr>
